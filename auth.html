@@ -38,7 +38,7 @@ async function act(kind){
     : await supabase.auth.signInWithPassword({email:email.value,password:password.value});
   if(result.error) return setStatus(result.error.message);
   setStatus(kind==='signup'?'Tasdiqlash emaili yuborildi.':'Kirish muvaffaqiyatli. Bosh sahifaga o‘tilmoqda.');
-  if(kind==='login') setTimeout(()=>location.href='index.html',700);
+  if(kind==='login') setTimeout(()=>location.href='app.html',700);
 }
 document.querySelector('#signup').onclick=()=>act('signup');
 document.querySelector('#login').onclick=()=>act('login');
