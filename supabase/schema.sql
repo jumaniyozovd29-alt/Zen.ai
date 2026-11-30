@@ -32,6 +32,9 @@ returns table (allowed boolean, remaining integer, plan text)
 language plpgsql security definer set search_path = public as $$
 declare v_limit integer; v_usage integer; v_plan text; v_month date := date_trunc('month', now())::date;
 begin
+  if auth.uid() is null or auth.uid() <> p_user_id then
+    raise exception 'not_allowed';
+  end if;
   insert into public.profiles (id) values (p_user_id) on conflict (id) do nothing;
   update public.profiles set usage_count = case when usage_month <> v_month then 0 else usage_count end, usage_month = v_month where id = p_user_id;
   select monthly_limit, usage_count, profiles.plan into v_limit, v_usage, v_plan from public.profiles where id = p_user_id for update;
@@ -47,6 +50,9 @@ create or replace function public.refund_usage(p_user_id uuid)
 returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
+  if auth.uid() is null or auth.uid() <> p_user_id then
+    raise exception 'not_allowed';
+  end if;
   update public.profiles
   set usage_count = greatest(usage_count - 1, 0)
   where id = p_user_id
