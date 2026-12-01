@@ -134,7 +134,7 @@ app.post('/api/chat', async (req, res) => {
     return res.json({ reply, remaining: row.remaining, plan: row.plan, provider: aiProvider, model: aiModel });
   } catch (error) {
     await supabaseAdmin.rpc('refund_usage', { p_user_id: user.id });
-    return res.status(502).json({ error: 'AI_PROVIDER_FAILED', message: 'AI provayderdan javob olishda xatolik. Limit qaytarildi.', details: error.message });
+    return res.status(502).json({ error: 'AI_PROVIDER_FAILED', message: 'AI provayderdan javob olishda xatolik. Limit qaytarildi.', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
   }
 });
 
