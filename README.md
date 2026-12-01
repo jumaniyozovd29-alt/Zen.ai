@@ -71,3 +71,7 @@ docker build -t zenai-api .
 docker run --env-file .env -p 3000:3000 zenai-api
 curl http://localhost:3000/health
 ```
+
+## Lokal smoke test
+
+Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `/health`, `/api/config`, `/`, `/auth.html`, `/app.html`. Bu test tashqi Supabase yoki AI API ishlashini tasdiqlamaydi.
