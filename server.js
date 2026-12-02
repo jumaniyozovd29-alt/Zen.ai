@@ -68,6 +68,30 @@ app.get('/health', (_req, res) => {
   });
 });
 
+app.get('/api/status', (_req, res) => {
+  const supabaseReady = Boolean(supabaseAdmin && supabaseUrl && supabaseAnonKey);
+  const aiReady = Boolean(aiApiKey && aiProvider !== 'none');
+  res.json({
+    service: 'zenai',
+    ready: supabaseReady && aiReady,
+    modules: {
+      chat: aiReady && supabaseReady,
+      image: false,
+      video: false,
+      video3d: false,
+      payments: false
+    },
+    missing: [
+      ...(!supabaseReady ? ['supabase'] : []),
+      ...(!aiReady ? ['ai_provider'] : []),
+      'image_provider',
+      'video_provider',
+      '3d_video_provider',
+      'payment_provider'
+    ]
+  });
+});
+
 app.get('/api/config', (_req, res) => {
   res.json({
     freeLimit: 250,
