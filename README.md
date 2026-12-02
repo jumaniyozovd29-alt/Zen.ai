@@ -74,4 +74,4 @@ curl http://localhost:3000/health
 
 ## Lokal smoke test
 
-Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `/health`, `/api/config`, `/`, `/auth.html`, `/app.html`. Bu test tashqi Supabase yoki AI API ishlashini tasdiqlamaydi.
+Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `/health`, `/api/config`, `/api/status`, `/`, `/auth.html`, `/app.html`. `/api/status.ready:true` faqat Supabase va AI Chat sozlanganda chiqadi; Image AI, Video AI, 3D Video AI va to‘lovlar hali `false` bo‘ladi. Bu test tashqi Supabase yoki AI API ishlashini tasdiqlamaydi.
