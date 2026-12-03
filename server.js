@@ -13,6 +13,9 @@ const aiProvider = process.env.AI_PROVIDER || 'none';
 const aiApiKey = process.env.AI_API_KEY || '';
 const aiBaseUrl = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\\/$/, '');
 const aiModel = process.env.AI_MODEL || 'gpt-4o-mini';
+const imageApiKey = process.env.IMAGE_API_KEY || '';
+const videoApiKey = process.env.VIDEO_API_KEY || '';
+const video3dApiKey = process.env.VIDEO3D_API_KEY || '';
 const supabaseAdmin = supabaseUrl && supabaseAdminKey
   ? createClient(supabaseUrl, supabaseAdminKey, { auth: { autoRefreshToken: false, persistSession: false } })
   : null;
@@ -71,22 +74,25 @@ app.get('/health', (_req, res) => {
 app.get('/api/status', (_req, res) => {
   const supabaseReady = Boolean(supabaseAdmin && supabaseUrl && supabaseAnonKey);
   const aiReady = Boolean(aiApiKey && aiProvider !== 'none');
+  const imageReady = Boolean(imageApiKey);
+  const videoReady = Boolean(videoApiKey);
+  const video3dReady = Boolean(video3dApiKey);
   res.json({
     service: 'zenai',
     ready: supabaseReady && aiReady,
     modules: {
       chat: aiReady && supabaseReady,
-      image: false,
-      video: false,
-      video3d: false,
+      image: imageReady,
+      video: videoReady,
+      video3d: video3dReady,
       payments: false
     },
     missing: [
       ...(!supabaseReady ? ['supabase'] : []),
       ...(!aiReady ? ['ai_provider'] : []),
-      'image_provider',
-      'video_provider',
-      '3d_video_provider',
+      ...(!imageReady ? ['image_provider'] : []),
+      ...(!videoReady ? ['video_provider'] : []),
+      ...(!video3dReady ? ['3d_video_provider'] : []),
       'payment_provider'
     ]
   });
@@ -124,6 +130,30 @@ app.post('/api/usage/reserve', async (req, res) => {
   const row = Array.isArray(data) ? data[0] : data;
   if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', plan: row?.plan || null, remaining: 0 });
   res.json({ allowed: true, plan: row.plan, remaining: row.remaining });
+});
+
+app.post('/api/image', async (req, res) => {
+  if (!requireConfig(res)) return;
+  const user = await getUserFromBearer(req, res);
+  if (!user) return;
+  if (!imageApiKey) return res.status(503).json({ error: 'IMAGE_PROVIDER_NOT_CONFIGURED', message: 'Image AI provayderi hali sozlanmagan.' });
+  return res.status(501).json({ error: 'IMAGE_PROVIDER_ADAPTER_PENDING', message: 'Image AI adapteri uchun provayder modeli va endpointi tanlanishi kerak.' });
+});
+
+app.post('/api/video', async (req, res) => {
+  if (!requireConfig(res)) return;
+  const user = await getUserFromBearer(req, res);
+  if (!user) return;
+  if (!videoApiKey) return res.status(503).json({ error: 'VIDEO_PROVIDER_NOT_CONFIGURED', message: 'Video AI provayderi hali sozlanmagan.' });
+  return res.status(501).json({ error: 'VIDEO_PROVIDER_ADAPTER_PENDING', message: 'Video AI adapteri uchun provayder modeli va endpointi tanlanishi kerak.' });
+});
+
+app.post('/api/video3d', async (req, res) => {
+  if (!requireConfig(res)) return;
+  const user = await getUserFromBearer(req, res);
+  if (!user) return;
+  if (!video3dApiKey) return res.status(503).json({ error: 'VIDEO3D_PROVIDER_NOT_CONFIGURED', message: '3D Video AI provayderi hali sozlanmagan.' });
+  return res.status(501).json({ error: 'VIDEO3D_PROVIDER_ADAPTER_PENDING', message: '3D Video AI adapteri uchun provayder modeli va endpointi tanlanishi kerak.' });
 });
 
 app.post('/api/chat', async (req, res) => {
