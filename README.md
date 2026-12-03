@@ -8,7 +8,8 @@ O‘zbek tilidagi AI platforma: AI Chat, Image AI, Video AI va 3D Video AI.
 - Auth sahifasi: auth.html (Supabase email/password)
 - Authenticated chat sahifasi: app.html
 - Backend health/config endpointlari: mavjud
-- AI provayderi: kod orqali tayyor, lekin real API kaliti ulanmagan
+- AI provayderi: Chat adapteri kod orqali tayyor, lekin real API kaliti ulanmagan
+- Image/Video/3D Video endpoint skeleti: mavjud, ammo provayder adapterlari hali tanlanmagan
 - Supabase schema va limit funksiyalari: mavjud, lekin Supabase project’da ishga tushirilishi kerak
 - To‘lov tizimi: ulanmagan
 - Backend statik frontend fayllarini ham serve qiladi; hosting va domen: ulanmagan
@@ -60,6 +61,9 @@ Repozitoriyada Dockerfile, .dockerignore va railway.toml mavjud. Railway’da Gi
 - AI_BASE_URL
 - AI_MODEL
 - AI_API_KEY
+- IMAGE_API_KEY (Image AI provayderi tanlanganda)
+- VIDEO_API_KEY (Video AI provayderi tanlanganda)
+- VIDEO3D_API_KEY (3D Video AI provayderi tanlanganda)
 
 Railway deploy’dan keyin avval `/health` endpointini tekshiring. `supabaseConfigured:true` va `aiConfigured:true` chiqmasa, tashqi sozlama tugallanmagan bo‘ladi. Domen hali ulanmagan bo‘lsa, vaqtincha Railway URL’ini `ALLOWED_ORIGIN` ga qo‘ying.
 
@@ -75,3 +79,7 @@ curl http://localhost:3000/health
 ## Lokal smoke test
 
 Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `/health`, `/api/config`, `/api/status`, `/`, `/auth.html`, `/app.html`. `/api/status.ready:true` faqat Supabase va AI Chat sozlanganda chiqadi; Image AI, Video AI, 3D Video AI va to‘lovlar hali `false` bo‘ladi. Bu test tashqi Supabase yoki AI API ishlashini tasdiqlamaydi.
+
+## Media endpoint holati
+
+`POST /api/image`, `POST /api/video` va `POST /api/video3d` autentifikatsiyani tekshiradi va provayder sozlanmagan bo‘lsa 503 qaytaradi. Kalit mavjud bo‘lsa ham, 501 qaytishi mumkin: bu adapter uchun aniq provayder modeli va endpointi tanlanmaganini bildiradi. Hozircha bu endpointlar limitni sarflamaydi.
