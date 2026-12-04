@@ -20,6 +20,14 @@ const supabaseAdmin = supabaseUrl && supabaseAdminKey
   ? createClient(supabaseUrl, supabaseAdminKey, { auth: { autoRefreshToken: false, persistSession: false } })
   : null;
 
+function getUserClient(token) {
+  if (!supabaseUrl || !supabaseAnonKey || !token) return null;
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: 'Bearer ' + token } }
+  });
+}
+
 app.use(cors({ origin: (requestOrigin, callback) => { if (!requestOrigin || allowedOrigins.includes('*') || allowedOrigins.includes(requestOrigin)) return callback(null, true); return callback(new Error('CORS_ORIGIN_NOT_ALLOWED')); } }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(process.cwd(), { index: 'index.html' }));
@@ -46,9 +54,13 @@ function requireConfig(res) {
   return true;
 }
 
-async function getUserFromBearer(req, res) {
+function getBearerToken(req) {
   const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  return header.startsWith('Bearer ') ? header.slice(7) : '';
+}
+
+async function getUserFromBearer(req, res) {
+  const token = getBearerToken(req);
   if (!token) {
     res.status(401).json({ error: 'MISSING_BEARER_TOKEN', message: 'Authorization: Bearer <token> kerak.' });
     return null;
@@ -116,7 +128,8 @@ app.get('/api/me', async (req, res) => {
   if (!requireConfig(res)) return;
   const user = await getUserFromBearer(req, res);
   if (!user) return;
-  const { data, error } = await supabaseAdmin.from('profiles').select('id, plan, monthly_limit, usage_count, usage_month').eq('id', user.id).single();
+  const db = getUserClient(getBearerToken(req));
+  const { data, error } = await db.from('profiles').select('id, plan, monthly_limit, usage_count, usage_month').eq('id', user.id).single();
   if (error) return res.status(500).json({ error: 'PROFILE_READ_FAILED', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
   res.json({ user: { id: user.id, email: user.email }, profile: data });
 });
@@ -125,7 +138,8 @@ app.post('/api/usage/reserve', async (req, res) => {
   if (!requireConfig(res)) return;
   const user = await getUserFromBearer(req, res);
   if (!user) return;
-  const { data, error } = await supabaseAdmin.rpc('reserve_usage', { p_user_id: user.id });
+  const db = getUserClient(getBearerToken(req));
+  const { data, error } = await db.rpc('reserve_usage', { p_user_id: user.id });
   if (error) return res.status(500).json({ error: 'USAGE_RESERVE_FAILED', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
   const row = Array.isArray(data) ? data[0] : data;
   if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', plan: row?.plan || null, remaining: 0 });
@@ -163,12 +177,13 @@ app.post('/api/chat', async (req, res) => {
   const { message } = req.body || {};
   if (typeof message !== 'string' || !message.trim()) return res.status(400).json({ error: 'MESSAGE_REQUIRED', message: 'message matni kerak.' });
   if (message.length > 8000) return res.status(413).json({ error: 'MESSAGE_TOO_LONG', message: 'Xabar 8000 belgidan oshmasin.' });
-  const reservation = await supabaseAdmin.rpc('reserve_usage', { p_user_id: user.id });
+  const db = getUserClient(getBearerToken(req));
+  const reservation = await db.rpc('reserve_usage', { p_user_id: user.id });
   if (reservation.error) return res.status(500).json({ error: 'USAGE_RESERVE_FAILED', details: reservation.error.message });
   const row = Array.isArray(reservation.data) ? reservation.data[0] : reservation.data;
   if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', remaining: 0 });
   if (!aiApiKey || aiProvider === 'none') {
-    await supabaseAdmin.rpc('refund_usage', { p_user_id: user.id });
+    await db.rpc('refund_usage', { p_user_id: user.id });
     return res.status(503).json({ error: 'AI_PROVIDER_NOT_CONFIGURED', message: 'AI provayder sozlanmagan. Limit qaytarildi.', remaining: row.remaining + 1 });
   }
   try {
@@ -187,7 +202,7 @@ app.post('/api/chat', async (req, res) => {
     if (!reply) throw new Error('AI provider returned an empty response');
     return res.json({ reply, remaining: row.remaining, plan: row.plan, provider: aiProvider, model: aiModel });
   } catch (error) {
-    await supabaseAdmin.rpc('refund_usage', { p_user_id: user.id });
+    await db.rpc('refund_usage', { p_user_id: user.id });
     return res.status(502).json({ error: 'AI_PROVIDER_FAILED', message: 'AI provayderdan javob olishda xatolik. Limit qaytarildi.', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
   }
 });
