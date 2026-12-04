@@ -83,3 +83,9 @@ Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `
 ## Media endpoint holati
 
 `POST /api/image`, `POST /api/video` va `POST /api/video3d` autentifikatsiyani tekshiradi va provayder sozlanmagan bo‘lsa 503 qaytaradi. Kalit mavjud bo‘lsa ham, 501 qaytishi mumkin: bu adapter uchun aniq provayder modeli va endpointi tanlanmaganini bildiradi. Hozircha bu endpointlar limitni sarflamaydi.
+
+## Supabase token oqimi (muhim)
+
+Backend endi foydalanuvchining Bearer tokeni bilan user-scoped Supabase client yaratadi. Shu sababli `reserve_usage()`, `refund_usage()` va profil o‘qish RLS/auth.uid() bilan bir foydalanuvchi nomidan ishlaydi. Service-role client faqat tokenni tekshirish uchun ishlatiladi; u foydalanuvchi kontekstida RPC bajarish uchun ishlatilmaydi.
+
+Bu o‘zgarishdan keyin Supabase SQL schema qayta ishga tushirilishi shart emas, ammo `reserve_usage` va `refund_usage` funksiyalaridagi auth tekshiruvi Supabase’da mavjud bo‘lishi kerak.
