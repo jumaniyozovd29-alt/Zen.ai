@@ -13,6 +13,7 @@ const aiProvider = process.env.AI_PROVIDER || 'none';
 const aiApiKey = process.env.AI_API_KEY || '';
 const aiBaseUrl = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\\/$/, '');
 const aiModel = process.env.AI_MODEL || 'gpt-4o-mini';
+const aiTimeoutMs = Math.max(5000, Number(process.env.AI_TIMEOUT_MS || 45000));
 const imageApiKey = process.env.IMAGE_API_KEY || '';
 const videoApiKey = process.env.VIDEO_API_KEY || '';
 const video3dApiKey = process.env.VIDEO3D_API_KEY || '';
@@ -179,7 +180,7 @@ app.post('/api/chat', async (req, res) => {
   if (message.length > 8000) return res.status(413).json({ error: 'MESSAGE_TOO_LONG', message: 'Xabar 8000 belgidan oshmasin.' });
   const db = getUserClient(getBearerToken(req));
   const reservation = await db.rpc('reserve_usage', { p_user_id: user.id });
-  if (reservation.error) return res.status(500).json({ error: 'USAGE_RESERVE_FAILED', details: reservation.error.message });
+  if (reservation.error) return res.status(500).json({ error: 'USAGE_RESERVE_FAILED', message: 'Limitni tekshirishda xatolik yuz berdi.', details: process.env.NODE_ENV === 'production' ? undefined : reservation.error.message });
   const row = Array.isArray(reservation.data) ? reservation.data[0] : reservation.data;
   if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', remaining: 0 });
   if (!aiApiKey || aiProvider === 'none') {
@@ -187,6 +188,8 @@ app.post('/api/chat', async (req, res) => {
     return res.status(503).json({ error: 'AI_PROVIDER_NOT_CONFIGURED', message: 'AI provayder sozlanmagan. Limit qaytarildi.', remaining: row.remaining + 1 });
   }
   try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), aiTimeoutMs);
     const response = await fetch(aiBaseUrl + '/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiApiKey },
@@ -194,14 +197,17 @@ app.post('/api/chat', async (req, res) => {
         model: aiModel,
         messages: [{ role: 'user', content: message.trim() }],
         temperature: 0.7
-      })
+      }),
+      signal: controller.signal
     });
+    clearTimeout(timeout);
     const payload = await response.json();
     if (!response.ok) throw new Error(payload?.error?.message || 'AI provider request failed');
     const reply = payload?.choices?.[0]?.message?.content || '';
     if (!reply) throw new Error('AI provider returned an empty response');
     return res.json({ reply, remaining: row.remaining, plan: row.plan, provider: aiProvider, model: aiModel });
   } catch (error) {
+    clearTimeout(timeout);
     await db.rpc('refund_usage', { p_user_id: user.id });
     return res.status(502).json({ error: 'AI_PROVIDER_FAILED', message: 'AI provayderdan javob olishda xatolik. Limit qaytarildi.', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
   }
