@@ -187,9 +187,9 @@ app.post('/api/chat', async (req, res) => {
     await db.rpc('refund_usage', { p_user_id: user.id });
     return res.status(503).json({ error: 'AI_PROVIDER_NOT_CONFIGURED', message: 'AI provayder sozlanmagan. Limit qaytarildi.', remaining: row.remaining + 1 });
   }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), aiTimeoutMs);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), aiTimeoutMs);
     const response = await fetch(aiBaseUrl + '/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiApiKey },
@@ -200,16 +200,20 @@ app.post('/api/chat', async (req, res) => {
       }),
       signal: controller.signal
     });
-    clearTimeout(timeout);
-    const payload = await response.json();
+    const contentType = response.headers.get('content-type') || '';
+    const payload = contentType.includes('application/json') ? await response.json() : { error: { message: await response.text() } };
     if (!response.ok) throw new Error(payload?.error?.message || 'AI provider request failed');
     const reply = payload?.choices?.[0]?.message?.content || '';
     if (!reply) throw new Error('AI provider returned an empty response');
     return res.json({ reply, remaining: row.remaining, plan: row.plan, provider: aiProvider, model: aiModel });
   } catch (error) {
-    clearTimeout(timeout);
     await db.rpc('refund_usage', { p_user_id: user.id });
-    return res.status(502).json({ error: 'AI_PROVIDER_FAILED', message: 'AI provayderdan javob olishda xatolik. Limit qaytarildi.', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
+    const messageText = error?.name === 'AbortError'
+      ? 'AI provayder javobi juda sekin keldi. Limit qaytarildi.'
+      : 'AI provayderdan javob olishda xatolik. Limit qaytarildi.';
+    return res.status(502).json({ error: error?.name === 'AbortError' ? 'AI_PROVIDER_TIMEOUT' : 'AI_PROVIDER_FAILED', message: messageText, details: process.env.NODE_ENV === 'production' ? undefined : error.message });
+  } finally {
+    clearTimeout(timeout);
   }
 });
 
