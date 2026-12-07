@@ -13,6 +13,10 @@ const aiProvider = process.env.AI_PROVIDER || 'none';
 const aiApiKey = process.env.AI_API_KEY || '';
 const aiBaseUrl = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\\/$/, '');
 const aiModel = process.env.AI_MODEL || 'gpt-4o-mini';
+const aiMaxTokens = Math.max(64, Math.min(4096, Number(process.env.AI_MAX_TOKENS || 1200)));
+const aiSystemPrompt = process.env.AI_SYSTEM_PROMPT || 'Siz ZENAI platformasining o‘zbek tilidagi yordamchisisiz. Javoblarni aniq, foydali va imkon qadar o‘zbek tilida bering.';
+const supportedAiProviders = new Set(['openai-compatible', 'openai', 'groq', 'openrouter']);
+const aiProviderSupported = supportedAiProviders.has(aiProvider);
 const aiTimeoutMs = Math.max(5000, Number(process.env.AI_TIMEOUT_MS || 45000));
 const imageApiKey = process.env.IMAGE_API_KEY || '';
 const videoApiKey = process.env.VIDEO_API_KEY || '';
@@ -80,13 +84,14 @@ app.get('/health', (_req, res) => {
     service: 'zenai-api',
     supabaseConfigured: Boolean(supabaseAdmin),
     aiProvider,
-    aiConfigured: Boolean(aiApiKey && aiProvider !== 'none')
+    aiConfigured: Boolean(aiApiKey && aiProviderSupported),
+    aiProviderSupported
   });
 });
 
 app.get('/api/status', (_req, res) => {
   const supabaseReady = Boolean(supabaseAdmin && supabaseUrl && supabaseAnonKey);
-  const aiReady = Boolean(aiApiKey && aiProvider !== 'none');
+  const aiReady = Boolean(aiApiKey && aiProviderSupported);
   const imageReady = Boolean(imageApiKey);
   const videoReady = Boolean(videoApiKey);
   const video3dReady = Boolean(video3dApiKey);
@@ -119,7 +124,7 @@ app.get('/api/config', (_req, res) => {
     integrations: {
       auth: Boolean(supabaseAdmin),
       database: Boolean(supabaseAdmin),
-      ai: Boolean(aiApiKey && aiProvider !== 'none'),
+      ai: Boolean(aiApiKey && aiProviderSupported),
       payments: false
     }
   });
@@ -183,9 +188,9 @@ app.post('/api/chat', async (req, res) => {
   if (reservation.error) return res.status(500).json({ error: 'USAGE_RESERVE_FAILED', message: 'Limitni tekshirishda xatolik yuz berdi.', details: process.env.NODE_ENV === 'production' ? undefined : reservation.error.message });
   const row = Array.isArray(reservation.data) ? reservation.data[0] : reservation.data;
   if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', remaining: 0 });
-  if (!aiApiKey || aiProvider === 'none') {
+  if (!aiApiKey || !aiProviderSupported) {
     await db.rpc('refund_usage', { p_user_id: user.id });
-    return res.status(503).json({ error: 'AI_PROVIDER_NOT_CONFIGURED', message: 'AI provayder sozlanmagan. Limit qaytarildi.', remaining: row.remaining + 1 });
+    return res.status(503).json({ error: 'AI_PROVIDER_NOT_CONFIGURED', message: 'AI provayder sozlanmagan yoki qo‘llab-quvvatlanmaydi. Limit qaytarildi.', remaining: row.remaining + 1 });
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), aiTimeoutMs);
@@ -195,8 +200,12 @@ app.post('/api/chat', async (req, res) => {
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiApiKey },
       body: JSON.stringify({
         model: aiModel,
-        messages: [{ role: 'user', content: message.trim() }],
-        temperature: 0.7
+        messages: [
+          { role: 'system', content: aiSystemPrompt },
+          { role: 'user', content: message.trim() }
+        ],
+        temperature: 0.7,
+        max_tokens: aiMaxTokens
       }),
       signal: controller.signal
     });
