@@ -89,3 +89,16 @@ Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `
 Backend endi foydalanuvchining Bearer tokeni bilan user-scoped Supabase client yaratadi. Shu sababli `reserve_usage()`, `refund_usage()` va profil o‘qish RLS/auth.uid() bilan bir foydalanuvchi nomidan ishlaydi. Service-role client faqat tokenni tekshirish uchun ishlatiladi; u foydalanuvchi kontekstida RPC bajarish uchun ishlatilmaydi.
 
 Bu o‘zgarishdan keyin Supabase SQL schema qayta ishga tushirilishi shart emas, ammo `reserve_usage` va `refund_usage` funksiyalaridagi auth tekshiruvi Supabase’da mavjud bo‘lishi kerak.
+
+## AI Chat provider qarori
+
+Chat backend OpenAI-compatible API formatidan foydalanadi. `AI_PROVIDER` qiymati `openai-compatible`, `openai`, `groq` yoki `openrouter` bo‘lishi mumkin; `AI_BASE_URL`, `AI_MODEL` va `AI_API_KEY` hosting environment variables ichida beriladi. Backend o‘zbekcha system prompt yuboradi va `AI_MAX_TOKENS` (64–4096, standart 1200) bilan javob hajmini cheklaydi. Noma’lum provider qiymati production’da ishlatilmaydi va chat 503 qaytaradi.
+
+Tavsiya etilgan minimal sozlama:
+- `AI_PROVIDER=openai-compatible`
+- `AI_BASE_URL=https://api.openai.com/v1`
+- `AI_MODEL=gpt-4o-mini`
+- `AI_MAX_TOKENS=1200`
+- `AI_TIMEOUT_MS=45000`
+
+API kaliti bu repozitoriyga yozilmaydi.
