@@ -19,6 +19,11 @@ const supportedAiProviders = new Set(['openai-compatible', 'openai', 'groq', 'op
 const aiProviderSupported = supportedAiProviders.has(aiProvider);
 const aiTimeoutMs = Math.max(5000, Number(process.env.AI_TIMEOUT_MS || 45000));
 const imageApiKey = process.env.IMAGE_API_KEY || '';
+const imageBaseUrl = (process.env.IMAGE_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
+const imageProvider = process.env.IMAGE_PROVIDER || 'openai-compatible';
+const imageModel = process.env.IMAGE_MODEL || 'gpt-image-1';
+const imageSize = process.env.IMAGE_SIZE || '1024x1024';
+const imageTimeoutMs = Math.max(5000, Number(process.env.IMAGE_TIMEOUT_MS || 60000));
 const videoApiKey = process.env.VIDEO_API_KEY || '';
 const video3dApiKey = process.env.VIDEO3D_API_KEY || '';
 const supabaseAdmin = supabaseUrl && supabaseAdminKey
@@ -92,7 +97,7 @@ app.get('/health', (_req, res) => {
 app.get('/api/status', (_req, res) => {
   const supabaseReady = Boolean(supabaseAdmin && supabaseUrl && supabaseAnonKey);
   const aiReady = Boolean(aiApiKey && aiProviderSupported);
-  const imageReady = Boolean(imageApiKey);
+  const imageReady = Boolean(imageApiKey && imageProvider === 'openai-compatible');
   const videoReady = Boolean(videoApiKey);
   const video3dReady = Boolean(video3dApiKey);
   res.json({
@@ -156,8 +161,43 @@ app.post('/api/image', async (req, res) => {
   if (!requireConfig(res)) return;
   const user = await getUserFromBearer(req, res);
   if (!user) return;
-  if (!imageApiKey) return res.status(503).json({ error: 'IMAGE_PROVIDER_NOT_CONFIGURED', message: 'Image AI provayderi hali sozlanmagan.' });
-  return res.status(501).json({ error: 'IMAGE_PROVIDER_ADAPTER_PENDING', message: 'Image AI adapteri uchun provayder modeli va endpointi tanlanishi kerak.' });
+  const { prompt } = req.body || {};
+  if (typeof prompt !== 'string' || !prompt.trim()) return res.status(400).json({ error: 'PROMPT_REQUIRED', message: 'prompt matni kerak.' });
+  if (prompt.length > 4000) return res.status(413).json({ error: 'PROMPT_TOO_LONG', message: 'prompt 4000 belgidan oshmasin.' });
+  if (!imageApiKey || imageProvider !== 'openai-compatible') {
+    return res.status(503).json({ error: 'IMAGE_PROVIDER_NOT_CONFIGURED', message: 'Image AI uchun IMAGE_PROVIDER=openai-compatible va IMAGE_API_KEY sozlanishi kerak.' });
+  }
+  const db = getUserClient(getBearerToken(req));
+  const reservation = await db.rpc('reserve_usage', { p_user_id: user.id });
+  if (reservation.error) return res.status(500).json({ error: 'USAGE_RESERVE_FAILED', message: 'Limitni tekshirishda xatolik yuz berdi.' });
+  const row = Array.isArray(reservation.data) ? reservation.data[0] : reservation.data;
+  if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', remaining: 0 });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), imageTimeoutMs);
+  try {
+    const response = await fetch(imageBaseUrl + '/images/generations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + imageApiKey },
+      body: JSON.stringify({ model: imageModel, prompt: prompt.trim(), size: imageSize }),
+      signal: controller.signal
+    });
+    const contentType = response.headers.get('content-type') || '';
+    const payload = contentType.includes('application/json') ? await response.json() : { error: { message: await response.text() } };
+    if (!response.ok) throw new Error(payload?.error?.message || 'Image provider request failed');
+    const item = payload?.data?.[0];
+    const imageUrl = item?.url || (item?.b64_json ? 'data:image/png;base64,' + item.b64_json : '');
+    if (!imageUrl) throw new Error('Image provider returned no image');
+    return res.json({ imageUrl, remaining: row.remaining, plan: row.plan, provider: imageProvider, model: imageModel });
+  } catch (error) {
+    await db.rpc('refund_usage', { p_user_id: user.id });
+    return res.status(502).json({
+      error: error?.name === 'AbortError' ? 'IMAGE_PROVIDER_TIMEOUT' : 'IMAGE_PROVIDER_FAILED',
+      message: error?.name === 'AbortError' ? 'Image AI javobi juda sekin keldi. Limit qaytarildi.' : 'Image AI javobida xatolik. Limit qaytarildi.',
+      details: process.env.NODE_ENV === 'production' ? undefined : error.message
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
 });
 
 app.post('/api/video', async (req, res) => {
