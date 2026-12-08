@@ -62,6 +62,11 @@ Repozitoriyada Dockerfile, .dockerignore va railway.toml mavjud. Railway’da Gi
 - AI_MODEL
 - AI_API_KEY
 - IMAGE_API_KEY (Image AI provayderi tanlanganda)
+- IMAGE_PROVIDER=openai-compatible
+- IMAGE_BASE_URL=https://api.openai.com/v1
+- IMAGE_MODEL=gpt-image-1
+- IMAGE_SIZE=1024x1024
+- IMAGE_TIMEOUT_MS=60000
 - VIDEO_API_KEY (Video AI provayderi tanlanganda)
 - VIDEO3D_API_KEY (3D Video AI provayderi tanlanganda)
 
@@ -82,7 +87,7 @@ Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `
 
 ## Media endpoint holati
 
-`POST /api/image`, `POST /api/video` va `POST /api/video3d` autentifikatsiyani tekshiradi va provayder sozlanmagan bo‘lsa 503 qaytaradi. Kalit mavjud bo‘lsa ham, 501 qaytishi mumkin: bu adapter uchun aniq provayder modeli va endpointi tanlanmaganini bildiradi. Hozircha bu endpointlar limitni sarflamaydi.
+`POST /api/image` endi OpenAI-compatible Images API adapteri bilan ishlaydi: body `{ "prompt": "..." }`. So‘rov autentifikatsiyani tekshiradi, limitni band qiladi, provider xatosi yoki timeout bo‘lsa limitni qaytaradi va muvaffaqiyatli javobda `imageUrl` qaytaradi. `IMAGE_PROVIDER=openai-compatible`, `IMAGE_API_KEY`, `IMAGE_BASE_URL`, `IMAGE_MODEL` va `IMAGE_SIZE` kerak. Image API kaliti bo‘lmasa 503 qaytadi. `POST /api/video` va `POST /api/video3d` hozircha adapter tanlanmagani uchun skelet holatida.
 
 ## Supabase token oqimi (muhim)
 
