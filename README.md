@@ -85,6 +85,10 @@ curl http://localhost:3000/health
 
 Serverni ishga tushirgandan keyin `npm run smoke` bu endpointlarni tekshiradi: `/health`, `/api/config`, `/api/status`, `/`, `/auth.html`, `/app.html`. `/api/status.ready:true` faqat Supabase va AI Chat sozlanganda chiqadi; Image AI, Video AI, 3D Video AI va to‘lovlar hali `false` bo‘ladi. Bu test tashqi Supabase yoki AI API ishlashini tasdiqlamaydi.
 
+## Video AI adapteri
+
+Video va 3D Video endpointlari fal queue API bilan ulanadi. Backend avval queue.fal.run/{model} ga so‘rov yuboradi, keyin status URL orqali natijani kutadi. Model natijasidan video URL olinib, frontendda HTML5 video playerda ko‘rsatiladi. Video ishlashi uchun fal API key, model ID va mos endpoint kerak. Video generatsiyasi uzoqroq davom etishi mumkin; vaqt tugasa limit avtomatik qaytariladi.
+
 ## Media endpoint holati
 
 `POST /api/image` endi OpenAI-compatible Images API adapteri bilan ishlaydi: body `{ "prompt": "..." }`. So‘rov autentifikatsiyani tekshiradi, limitni band qiladi, provider xatosi yoki timeout bo‘lsa limitni qaytaradi va muvaffaqiyatli javobda `imageUrl` qaytaradi. `IMAGE_PROVIDER=openai-compatible`, `IMAGE_API_KEY`, `IMAGE_BASE_URL`, `IMAGE_MODEL` va `IMAGE_SIZE` kerak. Image API kaliti bo‘lmasa 503 qaytadi. `POST /api/video` va `POST /api/video3d` hozircha adapter tanlanmagani uchun skelet holatida.
