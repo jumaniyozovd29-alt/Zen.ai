@@ -24,8 +24,15 @@ const imageProvider = process.env.IMAGE_PROVIDER || 'openai-compatible';
 const imageModel = process.env.IMAGE_MODEL || 'gpt-image-1';
 const imageSize = process.env.IMAGE_SIZE || '1024x1024';
 const imageTimeoutMs = Math.max(5000, Number(process.env.IMAGE_TIMEOUT_MS || 60000));
+const videoProvider = process.env.VIDEO_PROVIDER || 'fal';
 const videoApiKey = process.env.VIDEO_API_KEY || '';
+const videoModel = process.env.VIDEO_MODEL || 'fal-ai/sora-2/text-to-video';
+const videoTimeoutMs = Math.max(10000, Number(process.env.VIDEO_TIMEOUT_MS || 120000));
+const videoPollMs = Math.max(1000, Number(process.env.VIDEO_POLL_MS || 3000));
+const videoMaxWaitMs = Math.max(videoPollMs, Number(process.env.VIDEO_MAX_WAIT_MS || 90000));
+const video3dProvider = process.env.VIDEO3D_PROVIDER || 'fal';
 const video3dApiKey = process.env.VIDEO3D_API_KEY || '';
+const video3dModel = process.env.VIDEO3D_MODEL || 'fal-ai/wan/v2.1-14b/t2v';
 const supabaseAdmin = supabaseUrl && supabaseAdminKey
   ? createClient(supabaseUrl, supabaseAdminKey, { auth: { autoRefreshToken: false, persistSession: false } })
   : null;
@@ -98,8 +105,8 @@ app.get('/api/status', (_req, res) => {
   const supabaseReady = Boolean(supabaseAdmin && supabaseUrl && supabaseAnonKey);
   const aiReady = Boolean(aiApiKey && aiProviderSupported);
   const imageReady = Boolean(imageApiKey && imageProvider === 'openai-compatible');
-  const videoReady = Boolean(videoApiKey);
-  const video3dReady = Boolean(video3dApiKey);
+  const videoReady = Boolean(videoApiKey && videoProvider === 'fal' && videoModel);
+  const video3dReady = Boolean(video3dApiKey && video3dProvider === 'fal' && video3dModel);
   res.json({
     service: 'zenai',
     ready: supabaseReady && aiReady,
@@ -200,21 +207,64 @@ app.post('/api/image', async (req, res) => {
   }
 });
 
-app.post('/api/video', async (req, res) => {
-  if (!requireConfig(res)) return;
-  const user = await getUserFromBearer(req, res);
-  if (!user) return;
-  if (!videoApiKey) return res.status(503).json({ error: 'VIDEO_PROVIDER_NOT_CONFIGURED', message: 'Video AI provayderi hali sozlanmagan.' });
-  return res.status(501).json({ error: 'VIDEO_PROVIDER_ADAPTER_PENDING', message: 'Video AI adapteri uchun provayder modeli va endpointi tanlanishi kerak.' });
-});
+async function generateFalVideo({ apiKey, model, prompt, timeoutMs, maxWaitMs }) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const submit = await fetch('https://queue.fal.run/' + model, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Key ' + apiKey },
+      body: JSON.stringify({ prompt }),
+      signal: controller.signal
+    });
+    const submitPayload = await submit.json().catch(() => ({}));
+    if (!submit.ok || !submitPayload.request_id) throw new Error(submitPayload?.detail || submitPayload?.error || 'Video queue submit failed');
+    const statusUrl = submitPayload.status_url;
+    const responseUrl = submitPayload.response_url;
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      const statusResponse = await fetch(statusUrl, { headers: { 'Authorization': 'Key ' + apiKey }, signal: controller.signal });
+      const statusPayload = await statusResponse.json().catch(() => ({}));
+      if (statusPayload.status === 'COMPLETED') {
+        const resultResponse = await fetch(responseUrl, { headers: { 'Authorization': 'Key ' + apiKey }, signal: controller.signal });
+        const result = await resultResponse.json().catch(() => ({}));
+        const videoUrl = result?.video?.url || result?.video_url || result?.videos?.[0]?.url || result?.data?.video?.url || '';
+        if (!videoUrl) throw new Error('Video provider returned no video URL');
+        return videoUrl;
+      }
+      if (statusPayload.status === 'FAILED' || statusPayload.status === 'ERROR') throw new Error('Video provider job failed');
+      await new Promise(resolve => setTimeout(resolve, videoPollMs));
+    }
+    throw new Error('Video provider job timed out');
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
-app.post('/api/video3d', async (req, res) => {
+async function handleVideoRequest({ req, res, apiKey, provider, model, errorPrefix }) {
   if (!requireConfig(res)) return;
   const user = await getUserFromBearer(req, res);
   if (!user) return;
-  if (!video3dApiKey) return res.status(503).json({ error: 'VIDEO3D_PROVIDER_NOT_CONFIGURED', message: '3D Video AI provayderi hali sozlanmagan.' });
-  return res.status(501).json({ error: 'VIDEO3D_PROVIDER_ADAPTER_PENDING', message: '3D Video AI adapteri uchun provayder modeli va endpointi tanlanishi kerak.' });
-});
+  const { prompt } = req.body || {};
+  if (typeof prompt !== 'string' || !prompt.trim()) return res.status(400).json({ error: 'PROMPT_REQUIRED', message: 'prompt matni kerak.' });
+  if (prompt.length > 4000) return res.status(413).json({ error: 'PROMPT_TOO_LONG', message: 'prompt 4000 belgidan oshmasin.' });
+  if (!apiKey || provider !== 'fal' || !model) return res.status(503).json({ error: errorPrefix + '_NOT_CONFIGURED', message: 'Video AI uchun fal provider, model va API key sozlanishi kerak.' });
+  const db = getUserClient(getBearerToken(req));
+  const reservation = await db.rpc('reserve_usage', { p_user_id: user.id });
+  if (reservation.error) return res.status(500).json({ error: 'USAGE_RESERVE_FAILED', message: 'Limitni tekshirishda xatolik yuz berdi.' });
+  const row = Array.isArray(reservation.data) ? reservation.data[0] : reservation.data;
+  if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', remaining: 0 });
+  try {
+    const videoUrl = await generateFalVideo({ apiKey, model, prompt: prompt.trim(), timeoutMs: videoTimeoutMs, maxWaitMs: videoMaxWaitMs });
+    return res.json({ videoUrl, remaining: row.remaining, plan: row.plan, provider, model });
+  } catch (error) {
+    await db.rpc('refund_usage', { p_user_id: user.id });
+    return res.status(502).json({ error: error?.name === 'AbortError' ? errorPrefix + '_TIMEOUT' : errorPrefix + '_FAILED', message: 'Video AI javobida xatolik. Limit qaytarildi.', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
+  }
+}
+
+app.post('/api/video', (req, res) => handleVideoRequest({ req, res, apiKey: videoApiKey, provider: videoProvider, model: videoModel, errorPrefix: 'VIDEO_PROVIDER' }));
+app.post('/api/video3d', (req, res) => handleVideoRequest({ req, res, apiKey: video3dApiKey, provider: video3dProvider, model: video3dModel, errorPrefix: 'VIDEO3D_PROVIDER' }));
 
 app.post('/api/chat', async (req, res) => {
   if (!requireConfig(res)) return;
