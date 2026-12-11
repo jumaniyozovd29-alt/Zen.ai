@@ -33,6 +33,12 @@ const videoMaxWaitMs = Math.max(videoPollMs, Number(process.env.VIDEO_MAX_WAIT_M
 const video3dProvider = process.env.VIDEO3D_PROVIDER || 'fal';
 const video3dApiKey = process.env.VIDEO3D_API_KEY || '';
 const video3dModel = process.env.VIDEO3D_MODEL || 'fal-ai/wan/v2.1-14b/t2v';
+const paymentProvider = process.env.PAYMENT_PROVIDER || 'none';
+const premiumPriceUzs = 29000;
+const paymeMerchantId = process.env.PAYME_MERCHANT_ID || '';
+const paymeKey = process.env.PAYME_KEY || '';
+const paymentCallbackUrl = process.env.PAYMENT_CALLBACK_URL || '';
+
 const supabaseAdmin = supabaseUrl && supabaseAdminKey
   ? createClient(supabaseUrl, supabaseAdminKey, { auth: { autoRefreshToken: false, persistSession: false } })
   : null;
@@ -115,7 +121,7 @@ app.get('/api/status', (_req, res) => {
       image: imageReady,
       video: videoReady,
       video3d: video3dReady,
-      payments: false
+      payments: paymentProvider === 'payme' && Boolean(paymeMerchantId && paymeKey && paymentCallbackUrl)
     },
     missing: [
       ...(!supabaseReady ? ['supabase'] : []),
@@ -123,9 +129,25 @@ app.get('/api/status', (_req, res) => {
       ...(!imageReady ? ['image_provider'] : []),
       ...(!videoReady ? ['video_provider'] : []),
       ...(!video3dReady ? ['3d_video_provider'] : []),
-      'payment_provider'
+      ...(paymentProvider !== 'payme' || !paymeMerchantId || !paymeKey || !paymentCallbackUrl ? ['payment_provider'] : [])
     ]
   });
+});
+
+app.post('/api/billing/checkout', async (req, res) => {
+  if (!requireConfig(res)) return;
+  const user = await getUserFromBearer(req, res);
+  if (!user) return;
+  const plan = req.body?.plan || 'premium';
+  if (plan !== 'premium') return res.status(400).json({ error: 'PLAN_NOT_SUPPORTED', message: 'Hozircha faqat PREMIUM tarifi mavjud.' });
+  const db = getUserClient(getBearerToken(req));
+  const orderId = 'ZENAI-' + user.id.slice(0, 8) + '-' + Date.now();
+  const { error: insertError } = await db.from('payment_orders').insert({ id: orderId, user_id: user.id, provider: paymentProvider, plan: 'premium', amount_uzs: premiumPriceUzs, status: 'pending' });
+  if (insertError) return res.status(500).json({ error: 'PAYMENT_ORDER_CREATE_FAILED', message: 'To‘lov buyurtmasini yaratib bo‘lmadi.', details: process.env.NODE_ENV === 'production' ? undefined : insertError.message });
+  if (paymentProvider !== 'payme' || !paymeMerchantId || !paymeKey || !paymentCallbackUrl) {
+    return res.status(503).json({ error: 'PAYMENT_PROVIDER_NOT_CONFIGURED', message: 'Payme merchant ID, maxfiy kalit va callback URL hali sozlanmagan. Buyurtma pending holatda saqlandi.', orderId });
+  }
+  return res.status(501).json({ error: 'PAYME_CHECKOUT_ADAPTER_PENDING', message: 'Payme hosted checkout adapteri merchant test ma’lumotlari kiritilgach yakunlanadi.', orderId });
 });
 
 app.get('/api/config', (_req, res) => {
