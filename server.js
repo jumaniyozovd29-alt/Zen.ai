@@ -38,6 +38,25 @@ const premiumPriceUzs = 29000;
 const paymeMerchantId = process.env.PAYME_MERCHANT_ID || '';
 const paymeKey = process.env.PAYME_KEY || '';
 const paymentCallbackUrl = process.env.PAYMENT_CALLBACK_URL || '';
+const paymeCallbackUser = process.env.PAYME_CALLBACK_USER || 'Paycom';
+
+function paymeError(id, code, message, data = null) {
+  return { jsonrpc: '2.0', id, error: { code, message, data } };
+}
+
+function parsePaymeBasicAuth(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Basic ')) return false;
+  const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+  const [user, password] = decoded.split(':');
+  return user === paymeCallbackUser && Boolean(paymeKey) && password === paymeKey;
+}
+
+function paymeAmountToUzs(amount) {
+  const value = Number(amount);
+  return Number.isFinite(value) ? Math.round(value / 100) : NaN;
+}
+
 
 const supabaseAdmin = supabaseUrl && supabaseAdminKey
   ? createClient(supabaseUrl, supabaseAdminKey, { auth: { autoRefreshToken: false, persistSession: false } })
@@ -150,6 +169,54 @@ app.post('/api/billing/checkout', async (req, res) => {
   return res.status(501).json({ error: 'PAYME_CHECKOUT_ADAPTER_PENDING', message: 'Payme hosted checkout adapteri merchant test ma’lumotlari kiritilgach yakunlanadi.', orderId });
 });
 
+app.post('/api/payments/payme', async (req, res) => {
+  const { id, method, params = {} } = req.body || {};
+  if (!parsePaymeBasicAuth(req)) return res.status(401).json(paymeError(id ?? null, -32504, 'Unauthorized'));
+  if (!paymentCallbackUrl || paymentProvider !== 'payme' || !paymeKey) return res.status(503).json(paymeError(id ?? null, -31050, 'Payment provider is not configured'));
+  if (!supabaseAdmin) return res.status(503).json(paymeError(id ?? null, -31008, 'Database is not configured'));
+  try {
+    if (method === 'CheckPerformTransaction') {
+      const amountUzs = paymeAmountToUzs(params.amount);
+      const orderId = String(params.account?.order_id || '');
+      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, plan').eq('id', orderId).maybeSingle();
+      if (error || !order || order.status !== 'pending' || order.amount_uzs !== amountUzs) return res.json(paymeError(id, -31001, 'Order is invalid'));
+      return res.json({ jsonrpc: '2.0', id, result: { allow: true } });
+    }
+    if (method === 'CreateTransaction') {
+      const amountUzs = paymeAmountToUzs(params.amount);
+      const orderId = String(params.account?.order_id || '');
+      const providerPaymentId = String(params.id || '');
+      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id').eq('id', orderId).maybeSingle();
+      if (error || !order || order.amount_uzs !== amountUzs) return res.json(paymeError(id, -31001, 'Order is invalid'));
+      if (order.status === 'paid') return res.json({ jsonrpc: '2.0', id, result: { create_time: Date.parse(order.created_at), transaction: order.id, state: 2 } });
+      const { error: updateError } = await supabaseAdmin.from('payment_orders').update({ provider_payment_id: providerPaymentId }).eq('id', order.id).eq('status', 'pending');
+      if (updateError) return res.json(paymeError(id, -31008, 'Could not save transaction'));
+      return res.json({ jsonrpc: '2.0', id, result: { create_time: Date.now(), transaction: order.id, state: 1 } });
+    }
+    if (method === 'PerformTransaction') {
+      const orderId = String(params.id || '');
+      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id').eq('id', orderId).maybeSingle();
+      if (error || !order) return res.json(paymeError(id, -31003, 'Transaction not found'));
+      if (order.status === 'paid') return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, perform_time: Date.now(), state: 2 } });
+      const { error: orderError } = await supabaseAdmin.from('payment_orders').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', order.id).eq('status', 'pending');
+      if (orderError) return res.json(paymeError(id, -31008, 'Could not finalize transaction'));
+      const { error: profileError } = await supabaseAdmin.from('profiles').update({ plan: 'premium', monthly_limit: 1500 }).eq('id', order.user_id);
+      if (profileError) return res.json(paymeError(id, -31008, 'Could not activate plan'));
+      return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, perform_time: Date.now(), state: 2 } });
+    }
+    if (method === 'CancelTransaction') {
+      const orderId = String(params.id || '');
+      const { error } = await supabaseAdmin.from('payment_orders').update({ status: 'cancelled' }).eq('id', orderId).eq('status', 'pending');
+      if (error) return res.json(paymeError(id, -31008, 'Could not cancel transaction'));
+      return res.json({ jsonrpc: '2.0', id, result: { transaction: orderId, cancel_time: Date.now(), state: -1 } });
+    }
+    if (method === 'ChangePassword') return res.json({ jsonrpc: '2.0', id, result: { success: true } });
+    return res.json(paymeError(id, -32601, 'Method not found'));
+  } catch (error) {
+    return res.status(500).json(paymeError(id ?? null, -31008, 'Internal payment error', process.env.NODE_ENV === 'production' ? null : error.message));
+  }
+});
+
 app.get('/api/config', (_req, res) => {
   res.json({
     freeLimit: 250,
@@ -159,7 +226,7 @@ app.get('/api/config', (_req, res) => {
       auth: Boolean(supabaseAdmin),
       database: Boolean(supabaseAdmin),
       ai: Boolean(aiApiKey && aiProviderSupported),
-      payments: false
+      payments: paymentProvider === 'payme' && Boolean(paymeMerchantId && paymeKey && paymentCallbackUrl)
     }
   });
 });
