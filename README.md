@@ -113,17 +113,20 @@ Tavsiya etilgan minimal sozlama:
 API kaliti bu repozitoriyga yozilmaydi.
 
 
-## Premium to‘lovi: tayyorlangan bosqich
+## Premium to‘lovi: callback va aktivlashtirish
 
 - payment_orders jadvali va RLS siyosatlari qo‘shildi.
 - POST /api/billing/checkout autentifikatsiyalangan foydalanuvchi uchun 29 000 so‘mlik PREMIUM buyurtmasini pending holatda yaratadi.
-- Hozircha Payme merchant ID, maxfiy kalit, callback URL va haqiqiy test ma’lumotlari yo‘qligi sabab checkout URL qaytarilmaydi; endpoint 503/501 bilan aniq holatni bildiradi.
-- Keyingi bosqichda Payme callback usullari va to‘lovdan keyin profiles.plan='premium', monthly_limit=1500 yangilanishi qo‘shiladi.
+- `POST /api/payments/payme` Payme JSON-RPC callback usullarini qabul qiladi: `CheckPerformTransaction`, `CreateTransaction`, `PerformTransaction`, `CancelTransaction`, `ChangePassword`.
+- `PerformTransaction` muvaffaqiyatli bo‘lsa `payment_orders.status='paid'` va foydalanuvchi `profiles.plan='premium'`, `monthly_limit=1500` ga o‘tkaziladi.
+- Callback Basic Auth bilan himoyalangan: `PAYME_CALLBACK_USER` (standart `Paycom`) va `PAYME_KEY` kerak.
+- Checkout URL adapteri hali qaytarilmaydi; `POST /api/billing/checkout` merchant test ma’lumotlari kiritilmaguncha 503/501 holatida qoladi.
 
 Tavsiya etilgan environment variables:
 - PAYMENT_PROVIDER=payme
 - PAYME_MERCHANT_ID
 - PAYME_KEY
+- PAYME_CALLBACK_USER=Paycom
 - PAYMENT_CALLBACK_URL=https://zenai.uz/api/payments/payme
 
 Payme hosted checkout va imzolash tartibi rasmiy API hujjatlariga asoslanadi.
