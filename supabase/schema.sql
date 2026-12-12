@@ -65,6 +65,9 @@ $$;
 
 grant execute on function public.refund_usage(uuid) to authenticated;
 
+drop policy if exists "payment_orders_service_role_all" on public.payment_orders;
+create policy "payment_orders_service_role_all" on public.payment_orders for all using (auth.role() = 'service_role') with check (auth.role() = 'service_role');
+
 
 create table if not exists public.payment_orders (
   id text primary key,
