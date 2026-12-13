@@ -166,7 +166,11 @@ app.post('/api/billing/checkout', async (req, res) => {
   if (paymentProvider !== 'payme' || !paymeMerchantId || !paymeKey || !paymentCallbackUrl) {
     return res.status(503).json({ error: 'PAYMENT_PROVIDER_NOT_CONFIGURED', message: 'Payme merchant ID, maxfiy kalit va callback URL hali sozlanmagan. Buyurtma pending holatda saqlandi.', orderId });
   }
-  return res.status(501).json({ error: 'PAYME_CHECKOUT_ADAPTER_PENDING', message: 'Payme hosted checkout adapteri merchant test ma’lumotlari kiritilgach yakunlanadi.', orderId });
+  const amountTiyin = premiumPriceUzs * 100;
+  const checkoutPayload = 'm=' + paymeMerchantId + ';ac.order_id=' + orderId + ';a=' + amountTiyin;
+  const checkoutToken = Buffer.from(checkoutPayload, 'utf8').toString('base64url');
+  const checkoutUrl = 'https://checkout.paycom.uz/' + checkoutToken;
+  return res.json({ orderId, plan: 'premium', amountUzs: premiumPriceUzs, checkoutUrl });
 });
 
 app.post('/api/payments/payme', async (req, res) => {
