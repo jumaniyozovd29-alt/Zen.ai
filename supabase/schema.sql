@@ -65,10 +65,6 @@ $$;
 
 grant execute on function public.refund_usage(uuid) to authenticated;
 
-drop policy if exists "payment_orders_service_role_all" on public.payment_orders;
-create policy "payment_orders_service_role_all" on public.payment_orders for all using (auth.role() = 'service_role') with check (auth.role() = 'service_role');
-
-
 create table if not exists public.payment_orders (
   id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -76,12 +72,14 @@ create table if not exists public.payment_orders (
   plan text not null check (plan in ('premium')),
   amount_uzs integer not null check (amount_uzs = 29000),
   status text not null default 'pending' check (status in ('pending','paid','cancelled','failed')),
-  provider_payment_id text,
+  provider_payment_id text unique,
   created_at timestamptz not null default now(),
   paid_at timestamptz
 );
 
 alter table public.payment_orders enable row level security;
+drop policy if exists "payment_orders_service_role_all" on public.payment_orders;
+create policy "payment_orders_service_role_all" on public.payment_orders for all using (auth.role() = 'service_role') with check (auth.role() = 'service_role');
 drop policy if exists "payment_orders_select_own" on public.payment_orders;
 create policy "payment_orders_select_own" on public.payment_orders for select using (auth.uid() = user_id);
 drop policy if exists "payment_orders_insert_own" on public.payment_orders;
