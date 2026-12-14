@@ -135,3 +135,11 @@ Payme hosted checkout va imzolash tartibi rasmiy API hujjatlariga asoslanadi.
 ## Premium frontend oqimi
 
 `app.html` dagi Premium tugmasi autentifikatsiyalangan foydalanuvchi nomidan `POST /api/billing/checkout` ga murojaat qiladi va qaytgan `checkoutUrl` bo‘yicha Payme sahifasiga yo‘naltiradi. Payme merchant sozlamalari bo‘lmasa backend 503 qaytaradi.
+
+
+## Payme callback tuzatishlari (2026-12-14)
+
+- Payme `CreateTransaction` dagi `params.id` provider tranzaksiya ID sifatida saqlanadi.
+- `PerformTransaction` va `CancelTransaction` buyurtmani ichki `order_id` bilan emas, `provider_payment_id` bilan topadi.
+- `provider_payment_id` bazada unique bo‘lishi kerak; bu takroriy yoki noto‘g‘ri callback’larning oldini oladi.
+- Supabase schema’dagi payment_orders service-role policy jadval yaratilgandan keyin e’lon qilinadigan qilindi. Shu sababli schema yangi project’da ketma-ket ishlashi mumkin.
