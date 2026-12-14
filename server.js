@@ -190,16 +190,17 @@ app.post('/api/payments/payme', async (req, res) => {
       const amountUzs = paymeAmountToUzs(params.amount);
       const orderId = String(params.account?.order_id || '');
       const providerPaymentId = String(params.id || '');
-      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id').eq('id', orderId).maybeSingle();
+      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id, created_at').eq('id', orderId).maybeSingle();
       if (error || !order || order.amount_uzs !== amountUzs) return res.json(paymeError(id, -31001, 'Order is invalid'));
       if (order.status === 'paid') return res.json({ jsonrpc: '2.0', id, result: { create_time: Date.parse(order.created_at), transaction: order.id, state: 2 } });
+      if (order.provider_payment_id && order.provider_payment_id !== providerPaymentId) return res.json(paymeError(id, -31002, 'Transaction is already created'));
       const { error: updateError } = await supabaseAdmin.from('payment_orders').update({ provider_payment_id: providerPaymentId }).eq('id', order.id).eq('status', 'pending');
       if (updateError) return res.json(paymeError(id, -31008, 'Could not save transaction'));
       return res.json({ jsonrpc: '2.0', id, result: { create_time: Date.now(), transaction: order.id, state: 1 } });
     }
     if (method === 'PerformTransaction') {
-      const orderId = String(params.id || '');
-      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id').eq('id', orderId).maybeSingle();
+      const providerPaymentId = String(params.id || '');
+      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id').eq('provider_payment_id', providerPaymentId).maybeSingle();
       if (error || !order) return res.json(paymeError(id, -31003, 'Transaction not found'));
       if (order.status === 'paid') return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, perform_time: Date.now(), state: 2 } });
       const { error: orderError } = await supabaseAdmin.from('payment_orders').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', order.id).eq('status', 'pending');
@@ -209,10 +210,12 @@ app.post('/api/payments/payme', async (req, res) => {
       return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, perform_time: Date.now(), state: 2 } });
     }
     if (method === 'CancelTransaction') {
-      const orderId = String(params.id || '');
-      const { error } = await supabaseAdmin.from('payment_orders').update({ status: 'cancelled' }).eq('id', orderId).eq('status', 'pending');
+      const providerPaymentId = String(params.id || '');
+      const { data: order, error: findError } = await supabaseAdmin.from('payment_orders').select('id, status').eq('provider_payment_id', providerPaymentId).maybeSingle();
+      if (findError || !order) return res.json(paymeError(id, -31003, 'Transaction not found'));
+      const { error } = await supabaseAdmin.from('payment_orders').update({ status: 'cancelled' }).eq('id', order.id).eq('status', 'pending');
       if (error) return res.json(paymeError(id, -31008, 'Could not cancel transaction'));
-      return res.json({ jsonrpc: '2.0', id, result: { transaction: orderId, cancel_time: Date.now(), state: -1 } });
+      return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, cancel_time: Date.now(), state: -1 } });
     }
     if (method === 'ChangePassword') return res.json({ jsonrpc: '2.0', id, result: { success: true } });
     return res.json(paymeError(id, -32601, 'Method not found'));
