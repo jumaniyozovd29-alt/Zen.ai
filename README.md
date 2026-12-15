@@ -9,9 +9,9 @@ O‘zbek tilidagi AI platforma: AI Chat, Image AI, Video AI va 3D Video AI.
 - Authenticated chat sahifasi: app.html
 - Backend health/config endpointlari: mavjud
 - AI provayderi: Chat adapteri kod orqali tayyor, lekin real API kaliti ulanmagan
-- Image/Video/3D Video endpoint skeleti: mavjud, ammo provayder adapterlari hali tanlanmagan
+- Image/Video/3D Video endpointlari kod darajasida ulangan; real provider kalitlari kerak
 - Supabase schema va limit funksiyalari: mavjud, lekin Supabase project’da ishga tushirilishi kerak
-- To‘lov tizimi: ulanmagan
+- To‘lov tizimi: Payme checkout va callback kodlari mavjud; merchant ma’lumotlari kerak
 - Backend statik frontend fayllarini ham serve qiladi; hosting va domen: ulanmagan
 
 ## Lokal ishga tushirish
@@ -91,7 +91,7 @@ Video va 3D Video endpointlari fal queue API bilan ulanadi. Backend avval queue.
 
 ## Media endpoint holati
 
-`POST /api/image` endi OpenAI-compatible Images API adapteri bilan ishlaydi: body `{ "prompt": "..." }`. So‘rov autentifikatsiyani tekshiradi, limitni band qiladi, provider xatosi yoki timeout bo‘lsa limitni qaytaradi va muvaffaqiyatli javobda `imageUrl` qaytaradi. `IMAGE_PROVIDER=openai-compatible`, `IMAGE_API_KEY`, `IMAGE_BASE_URL`, `IMAGE_MODEL` va `IMAGE_SIZE` kerak. Image API kaliti bo‘lmasa 503 qaytadi. `POST /api/video` va `POST /api/video3d` hozircha adapter tanlanmagani uchun skelet holatida.
+`POST /api/image` endi OpenAI-compatible Images API adapteri bilan ishlaydi: body `{ "prompt": "..." }`. So‘rov autentifikatsiyani tekshiradi, limitni band qiladi, provider xatosi yoki timeout bo‘lsa limitni qaytaradi va muvaffaqiyatli javobda `imageUrl` qaytaradi. `IMAGE_PROVIDER=openai-compatible`, `IMAGE_API_KEY`, `IMAGE_BASE_URL`, `IMAGE_MODEL` va `IMAGE_SIZE` kerak. Image API kaliti bo‘lmasa 503 qaytadi. `POST /api/video` va `POST /api/video3d` fal queue API adapteri bilan ishlaydi; fal API key, model ID va mos endpoint kerak.
 
 ## Supabase token oqimi (muhim)
 
@@ -138,6 +138,12 @@ Payme hosted checkout va imzolash tartibi rasmiy API hujjatlariga asoslanadi.
 
 
 ## Payme callback tuzatishlari (2026-12-14)
+
+## Smoke test yangilanishi (2026-12-15)
+
+- `npm run smoke` endi umumiy endpointlar bilan birga Payme callback’ining autentifikatsiyasiz so‘rovini ham tekshiradi.
+- Kutilgan javob: HTTP 401 va Payme JSON-RPC `-32504` kodi.
+- Bu test tashqi Payme merchant yoki Supabase tranzaksiyasini tasdiqlamaydi.
 
 - Payme `CreateTransaction` dagi `params.id` provider tranzaksiya ID sifatida saqlanadi.
 - `PerformTransaction` va `CancelTransaction` buyurtmani ichki `order_id` bilan emas, `provider_payment_id` bilan topadi.
