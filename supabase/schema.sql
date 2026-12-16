@@ -84,3 +84,56 @@ drop policy if exists "payment_orders_select_own" on public.payment_orders;
 create policy "payment_orders_select_own" on public.payment_orders for select using (auth.uid() = user_id);
 drop policy if exists "payment_orders_insert_own" on public.payment_orders;
 create policy "payment_orders_insert_own" on public.payment_orders for insert with check (auth.uid() = user_id);
+
+-- Atomically mark the Payme order paid and activate the user's Premium plan.
+create or replace function public.activate_premium_from_payme(
+  p_provider_payment_id text,
+  p_amount_uzs integer
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_order public.payment_orders%rowtype;
+begin
+  select * into v_order
+  from public.payment_orders
+  where provider_payment_id = p_provider_payment_id
+  for update;
+
+  if not found then
+    raise exception 'payment_transaction_not_found';
+  end if;
+
+  if v_order.amount_uzs <> p_amount_uzs or p_amount_uzs <> 29000 then
+    raise exception 'payment_amount_mismatch';
+  end if;
+
+  if v_order.status = 'paid' then
+    return true;
+  end if;
+
+  if v_order.status <> 'pending' then
+    raise exception 'payment_order_not_pending';
+  end if;
+
+  update public.profiles
+  set plan = 'premium', monthly_limit = 1500
+  where id = v_order.user_id;
+
+  if not found then
+    raise exception 'profile_not_found';
+  end if;
+
+  update public.payment_orders
+  set status = 'paid', paid_at = now()
+  where id = v_order.id;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.activate_premium_from_payme(text, integer) from public, anon, authenticated;
+grant execute on function public.activate_premium_from_payme(text, integer) to service_role;
