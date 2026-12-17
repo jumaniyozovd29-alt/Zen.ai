@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const [server, schema, appHtml] = await Promise.all([
+  readFile(new URL('../server.js', import.meta.url), 'utf8'),
+  readFile(new URL('../supabase/schema.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../app.html', import.meta.url), 'utf8')
+]);
+
+test('tariflar server va schema bilan mos', () => {
+  assert.match(server, /freeLimit:\s*250/);
+  assert.match(server, /premiumLimit:\s*1500/);
+  assert.match(server, /premiumPriceUzs\s*=\s*29000/);
+  assert.match(schema, /monthly_limit integer not null default 250 check \(monthly_limit in \(250,1500\)\)/);
+});
+
+test('oylik limit faqat autentifikatsiyalangan egasi uchun band qilinadi', () => {
+  assert.match(schema, /auth\.uid\(\) <> p_user_id/);
+  assert.match(schema, /usage_month <> v_month/);
+  assert.match(schema, /for update/);
+  assert.match(schema, /grant execute on function public\.reserve_usage\(uuid\) to authenticated/);
+});
+
+test('Payme Premium aktivlashtirish atomik RPC orqali bajariladi', () => {
+  assert.match(server, /rpc\('activate_premium_from_payme'/);
+  assert.match(schema, /create or replace function public\.activate_premium_from_payme/);
+  assert.match(schema, /v_order\.status <> 'pending'/);
+  assert.match(schema, /set status = 'paid', paid_at = now\(\)/);
+  assert.match(schema, /grant execute on function public\.activate_premium_from_payme\(text, integer\) to service_role/);
+});
+
+test('Payme narxi serverda qat’iy tekshiriladi', () => {
+  assert.match(server, /const premiumPriceUzs = 29000/);
+  assert.match(schema, /p_amount_uzs <> 29000/);
+});
+
+test('frontendda barcha AI modullari va Premium checkout mavjud', () => {
+  for (const route of ['/api/image', '/api/video', '/api/video3d', '/api/chat', '/api/billing/checkout']) {
+    assert.ok(server.includes(route), `Backend route topilmadi: ${route}`);
+  }
+  assert.match(appHtml, /buyPremium/);
+});
