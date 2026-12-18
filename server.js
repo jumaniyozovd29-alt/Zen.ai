@@ -192,11 +192,27 @@ app.post('/api/payments/payme', async (req, res) => {
       const providerPaymentId = String(params.id || '');
       const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id, created_at').eq('id', orderId).maybeSingle();
       if (error || !order || order.amount_uzs !== amountUzs) return res.json(paymeError(id, -31001, 'Order is invalid'));
-      if (order.status === 'paid') return res.json({ jsonrpc: '2.0', id, result: { create_time: Date.parse(order.created_at), transaction: order.id, state: 2 } });
+      if (order.status !== 'pending') return res.json(paymeError(id, -31008, 'Order is not pending'));
       if (order.provider_payment_id && order.provider_payment_id !== providerPaymentId) return res.json(paymeError(id, -31002, 'Transaction is already created'));
-      const { error: updateError } = await supabaseAdmin.from('payment_orders').update({ provider_payment_id: providerPaymentId }).eq('id', order.id).eq('status', 'pending');
+      if (order.provider_payment_id === providerPaymentId && order.provider_create_time) {
+        return res.json({ jsonrpc: '2.0', id, result: { create_time: Number(order.provider_create_time), transaction: order.id, state: 1 } });
+      }
+      const createTime = Date.now();
+      const { data: saved, error: updateError } = await supabaseAdmin
+        .from('payment_orders')
+        .update({ provider_payment_id: providerPaymentId, provider_create_time: createTime })
+        .eq('id', order.id)
+        .eq('status', 'pending')
+        .is('provider_create_time', null)
+        .select('provider_payment_id, provider_create_time')
+        .maybeSingle();
       if (updateError) return res.json(paymeError(id, -31008, 'Could not save transaction'));
-      return res.json({ jsonrpc: '2.0', id, result: { create_time: Date.now(), transaction: order.id, state: 1 } });
+      if (saved) return res.json({ jsonrpc: '2.0', id, result: { create_time: Number(saved.provider_create_time), transaction: order.id, state: 1 } });
+      const { data: current, error: readError } = await supabaseAdmin.from('payment_orders').select('provider_payment_id, provider_create_time, status').eq('id', order.id).maybeSingle();
+      if (readError || !current || current.status !== 'pending' || current.provider_payment_id !== providerPaymentId || !current.provider_create_time) {
+        return res.json(paymeError(id, -31002, 'Transaction state changed'));
+      }
+      return res.json({ jsonrpc: '2.0', id, result: { create_time: Number(current.provider_create_time), transaction: order.id, state: 1 } });
     }
     if (method === 'PerformTransaction') {
       const providerPaymentId = String(params.id || '');
