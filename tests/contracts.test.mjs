@@ -41,3 +41,12 @@ test('frontendda barcha AI modullari va Premium checkout mavjud', () => {
   }
   assert.match(appHtml, /buyPremium/);
 });
+
+
+test('Payme CreateTransaction timestamp is persisted and reused on retries', () => {
+  assert.match(schema, /provider_create_time bigint/);
+  assert.match(server, /provider_create_time/);
+  assert.match(server, /\.is\('provider_create_time', null\)/);
+  assert.match(server, /Transaction state changed/);
+  assert.doesNotMatch(server, /create_time: Date\.now\(\), transaction: order\.id/);
+});
