@@ -137,3 +137,8 @@ $$;
 
 revoke all on function public.activate_premium_from_payme(text, integer) from public, anon, authenticated;
 grant execute on function public.activate_premium_from_payme(text, integer) to service_role;
+
+
+-- Persist Payme's creation timestamp so repeated CreateTransaction callbacks are idempotent.
+alter table public.payment_orders
+  add column if not exists provider_create_time bigint;
