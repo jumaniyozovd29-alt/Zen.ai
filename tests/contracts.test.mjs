@@ -50,3 +50,7 @@ test('Payme CreateTransaction timestamp is persisted and reused on retries', () 
   assert.match(server, /Transaction state changed/);
   assert.doesNotMatch(server, /create_time: Date\.now\(\), transaction: order\.id/);
 });
+
+test('Payme retry query reads the persisted creation timestamp', () => {
+  assert.match(server, /select\('id, user_id, amount_uzs, status, provider_payment_id, provider_create_time'\)/);
+});
