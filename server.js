@@ -190,7 +190,7 @@ app.post('/api/payments/payme', async (req, res) => {
       const amountUzs = paymeAmountToUzs(params.amount);
       const orderId = String(params.account?.order_id || '');
       const providerPaymentId = String(params.id || '');
-      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id, created_at').eq('id', orderId).maybeSingle();
+      const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id, provider_create_time').eq('id', orderId).maybeSingle();
       if (error || !order || order.amount_uzs !== amountUzs) return res.json(paymeError(id, -31001, 'Order is invalid'));
       if (order.status !== 'pending') return res.json(paymeError(id, -31008, 'Order is not pending'));
       if (order.provider_payment_id && order.provider_payment_id !== providerPaymentId) return res.json(paymeError(id, -31002, 'Transaction is already created'));
