@@ -1,0 +1,78 @@
+import 'dotenv/config';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+
+const url = process.env.SUPABASE_URL;
+const anonKey = process.env.SUPABASE_ANON_KEY;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const configured = Boolean(url && anonKey && serviceKey);
+
+test('Supabase integration: authenticated FREE limit and atomic Payme Premium activation', {
+  skip: !configured ? 'SUPABASE_URL, SUPABASE_ANON_KEY va SUPABASE_SERVICE_ROLE_KEY kerak' : false
+}, async t => {
+  const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const email = `zenai-test-${randomUUID()}@example.invalid`;
+  const password = `Z9!${randomUUID()}aA`;
+  let userId;
+  let orderId;
+
+  t.after(async () => {
+    if (orderId) await admin.from('payment_orders').delete().eq('id', orderId);
+    if (userId) await admin.auth.admin.deleteUser(userId);
+  });
+
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  assert.ifError(created.error);
+  userId = created.data.user.id;
+
+  const userClient = createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const signedIn = await userClient.auth.signInWithPassword({ email, password });
+  assert.ifError(signedIn.error);
+
+  const profile = await admin.from('profiles').select('id, plan, monthly_limit, usage_count').eq('id', userId).single();
+  assert.ifError(profile.error);
+  assert.equal(profile.data.plan, 'free');
+  assert.equal(profile.data.monthly_limit, 250);
+
+  const reserve = await userClient.rpc('reserve_usage', { p_user_id: userId });
+  assert.ifError(reserve.error);
+  const reservation = Array.isArray(reserve.data) ? reserve.data[0] : reserve.data;
+  assert.equal(reservation.allowed, true);
+  assert.equal(reservation.remaining, 249);
+
+  const wrongOwner = await userClient.rpc('reserve_usage', { p_user_id: randomUUID() });
+  assert.ok(wrongOwner.error, 'boshqa foydalanuvchi nomidan limit band qilish rad etilishi kerak');
+
+  orderId = `ZENAI-IT-${randomUUID()}`;
+  const providerPaymentId = `payme-it-${randomUUID()}`;
+  const inserted = await admin.from('payment_orders').insert({
+    id: orderId, user_id: userId, provider: 'payme', plan: 'premium',
+    amount_uzs: 29000, status: 'pending',
+    provider_payment_id: providerPaymentId, provider_create_time: Date.now()
+  });
+  assert.ifError(inserted.error);
+
+  const activated = await admin.rpc('activate_premium_from_payme', {
+    p_provider_payment_id: providerPaymentId, p_amount_uzs: 29000
+  });
+  assert.ifError(activated.error);
+  assert.equal(activated.data, true);
+
+  const repeated = await admin.rpc('activate_premium_from_payme', {
+    p_provider_payment_id: providerPaymentId, p_amount_uzs: 29000
+  });
+  assert.ifError(repeated.error);
+  assert.equal(repeated.data, true, 'takroriy callback idempotent bo‘lishi kerak');
+
+  const premium = await admin.from('profiles').select('plan, monthly_limit').eq('id', userId).single();
+  assert.ifError(premium.error);
+  assert.equal(premium.data.plan, 'premium');
+  assert.equal(premium.data.monthly_limit, 1500);
+
+  const paidOrder = await admin.from('payment_orders').select('status, paid_at').eq('id', orderId).single();
+  assert.ifError(paidOrder.error);
+  assert.equal(paidOrder.data.status, 'paid');
+  assert.ok(paidOrder.data.paid_at);
+});
