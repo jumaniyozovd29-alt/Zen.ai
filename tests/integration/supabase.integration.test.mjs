@@ -45,6 +45,19 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
   const wrongOwner = await userClient.rpc('reserve_usage', { p_user_id: randomUUID() });
   assert.ok(wrongOwner.error, 'boshqa foydalanuvchi nomidan limit band qilish rad etilishi kerak');
 
+  const setNearLimit = await admin.from('profiles').update({ usage_count: 249 }).eq('id', userId);
+  assert.ifError(setNearLimit.error);
+  const lastFree = await userClient.rpc('reserve_usage', { p_user_id: userId });
+  assert.ifError(lastFree.error);
+  const lastFreeRow = Array.isArray(lastFree.data) ? lastFree.data[0] : lastFree.data;
+  assert.equal(lastFreeRow.allowed, true);
+  assert.equal(lastFreeRow.remaining, 0);
+  const exhausted = await userClient.rpc('reserve_usage', { p_user_id: userId });
+  assert.ifError(exhausted.error);
+  const exhaustedRow = Array.isArray(exhausted.data) ? exhausted.data[0] : exhausted.data;
+  assert.equal(exhaustedRow.allowed, false);
+  assert.equal(exhaustedRow.remaining, 0);
+
   orderId = `ZENAI-IT-${randomUUID()}`;
   const providerPaymentId = `payme-it-${randomUUID()}`;
   const inserted = await admin.from('payment_orders').insert({
@@ -70,6 +83,14 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
   assert.ifError(premium.error);
   assert.equal(premium.data.plan, 'premium');
   assert.equal(premium.data.monthly_limit, 1500);
+
+  const resetForPremiumCheck = await admin.from('profiles').update({ usage_count: 0 }).eq('id', userId);
+  assert.ifError(resetForPremiumCheck.error);
+  const premiumReservation = await userClient.rpc('reserve_usage', { p_user_id: userId });
+  assert.ifError(premiumReservation.error);
+  const premiumRow = Array.isArray(premiumReservation.data) ? premiumReservation.data[0] : premiumReservation.data;
+  assert.equal(premiumRow.allowed, true);
+  assert.equal(premiumRow.remaining, 1499);
 
   const paidOrder = await admin.from('payment_orders').select('status, paid_at').eq('id', orderId).single();
   assert.ifError(paidOrder.error);
