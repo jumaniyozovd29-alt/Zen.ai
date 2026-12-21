@@ -86,17 +86,21 @@ drop policy if exists "payment_orders_insert_own" on public.payment_orders;
 create policy "payment_orders_insert_own" on public.payment_orders for insert with check (auth.uid() = user_id);
 
 -- Atomically mark the Payme order paid and activate the user's Premium plan.
+alter table public.payment_orders
+  add column if not exists perform_time bigint;
+
 create or replace function public.activate_premium_from_payme(
   p_provider_payment_id text,
   p_amount_uzs integer
 )
-returns boolean
+returns bigint
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $
 declare
   v_order public.payment_orders%rowtype;
+  v_perform_time bigint;
 begin
   select * into v_order
   from public.payment_orders
@@ -112,7 +116,7 @@ begin
   end if;
 
   if v_order.status = 'paid' then
-    return true;
+    return v_order.perform_time;
   end if;
 
   if v_order.status <> 'pending' then
@@ -127,13 +131,14 @@ begin
     raise exception 'profile_not_found';
   end if;
 
+  v_perform_time := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
   update public.payment_orders
-  set status = 'paid', paid_at = now()
+  set status = 'paid', paid_at = now(), perform_time = v_perform_time
   where id = v_order.id;
 
-  return true;
+  return v_perform_time;
 end;
-$$;
+$;
 
 revoke all on function public.activate_premium_from_payme(text, integer) from public, anon, authenticated;
 grant execute on function public.activate_premium_from_payme(text, integer) to service_role;
