@@ -89,7 +89,9 @@ create policy "payment_orders_insert_own" on public.payment_orders for insert wi
 alter table public.payment_orders
   add column if not exists perform_time bigint;
 
-create or replace function public.activate_premium_from_payme(
+drop function if exists public.activate_premium_from_payme(text, integer);
+
+create function public.activate_premium_from_payme(
   p_provider_payment_id text,
   p_amount_uzs integer
 )
@@ -116,7 +118,7 @@ begin
   end if;
 
   if v_order.status = 'paid' then
-    return v_order.perform_time;
+    return coalesce(v_order.perform_time, floor(extract(epoch from v_order.paid_at) * 1000)::bigint);
   end if;
 
   if v_order.status <> 'pending' then
