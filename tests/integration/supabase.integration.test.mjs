@@ -71,13 +71,13 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
     p_provider_payment_id: providerPaymentId, p_amount_uzs: 29000
   });
   assert.ifError(activated.error);
-  assert.equal(activated.data, true);
+  assert.ok(Number.isFinite(Number(activated.data)) && Number(activated.data) > 0);
 
   const repeated = await admin.rpc('activate_premium_from_payme', {
     p_provider_payment_id: providerPaymentId, p_amount_uzs: 29000
   });
   assert.ifError(repeated.error);
-  assert.equal(repeated.data, true, 'takroriy callback idempotent bo‘lishi kerak');
+  assert.equal(Number(repeated.data), Number(activated.data), 'takroriy callback avvalgi perform_time qiymatini qaytarishi kerak');
 
   const premium = await admin.from('profiles').select('plan, monthly_limit').eq('id', userId).single();
   assert.ifError(premium.error);
@@ -92,8 +92,9 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
   assert.equal(premiumRow.allowed, true);
   assert.equal(premiumRow.remaining, 1499);
 
-  const paidOrder = await admin.from('payment_orders').select('status, paid_at').eq('id', orderId).single();
+  const paidOrder = await admin.from('payment_orders').select('status, paid_at, perform_time').eq('id', orderId).single();
   assert.ifError(paidOrder.error);
   assert.equal(paidOrder.data.status, 'paid');
   assert.ok(paidOrder.data.paid_at);
+  assert.equal(Number(paidOrder.data.perform_time), Number(activated.data));
 });
