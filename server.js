@@ -220,12 +220,12 @@ app.post('/api/payments/payme', async (req, res) => {
       if (error || !order) return res.json(paymeError(id, -31003, 'Transaction not found'));
       const amountUzs = paymeAmountToUzs(params.amount);
       if (!Number.isFinite(amountUzs) || amountUzs !== order.amount_uzs) return res.json(paymeError(id, -31001, 'Amount does not match order'));
-      const { error: activationError } = await supabaseAdmin.rpc('activate_premium_from_payme', {
+      const { data: performTime, error: activationError } = await supabaseAdmin.rpc('activate_premium_from_payme', {
         p_provider_payment_id: providerPaymentId,
         p_amount_uzs: amountUzs
       });
-      if (activationError) return res.json(paymeError(id, -31008, 'Could not atomically activate Premium'));
-      return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, perform_time: Date.now(), state: 2 } });
+      if (activationError || !Number.isFinite(Number(performTime))) return res.json(paymeError(id, -31008, 'Could not atomically activate Premium'));
+      return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, perform_time: Number(performTime), state: 2 } });
     }
     if (method === 'CancelTransaction') {
       const providerPaymentId = String(params.id || '');
