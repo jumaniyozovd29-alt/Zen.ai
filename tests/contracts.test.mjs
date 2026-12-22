@@ -54,3 +54,10 @@ test('Payme CreateTransaction timestamp is persisted and reused on retries', () 
 test('Payme retry query reads the persisted creation timestamp', () => {
   assert.match(server, /select\('id, user_id, amount_uzs, status, provider_payment_id, provider_create_time'\)/);
 });
+
+
+test('Payme SQL function uses matching PostgreSQL dollar delimiters', () => {
+  assert.ok(schema.includes('\nas $$\ndeclare'));
+  assert.ok(schema.includes('\nend;\n$$;'));
+  assert.ok(!schema.includes('\nas $\ndeclare'));
+});
