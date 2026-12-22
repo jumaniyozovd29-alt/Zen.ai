@@ -99,7 +99,7 @@ returns bigint
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_order public.payment_orders%rowtype;
   v_perform_time bigint;
@@ -140,7 +140,7 @@ begin
 
   return v_perform_time;
 end;
-$;
+$$;
 
 revoke all on function public.activate_premium_from_payme(text, integer) from public, anon, authenticated;
 grant execute on function public.activate_premium_from_payme(text, integer) to service_role;
