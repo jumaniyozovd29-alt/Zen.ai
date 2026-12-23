@@ -310,7 +310,7 @@ app.post('/api/image', async (req, res) => {
     if (!imageUrl) throw new Error('Image provider returned no image');
     return res.json({ imageUrl, remaining: row.remaining, plan: row.plan, provider: imageProvider, model: imageModel });
   } catch (error) {
-    await db.rpc('refund_usage', { p_user_id: user.id });
+    await supabaseAdmin.rpc('refund_usage', { p_user_id: user.id });
     return res.status(502).json({
       error: error?.name === 'AbortError' ? 'IMAGE_PROVIDER_TIMEOUT' : 'IMAGE_PROVIDER_FAILED',
       message: error?.name === 'AbortError' ? 'Image AI javobi juda sekin keldi. Limit qaytarildi.' : 'Image AI javobida xatolik. Limit qaytarildi.',
@@ -372,7 +372,7 @@ async function handleVideoRequest({ req, res, apiKey, provider, model, errorPref
     const videoUrl = await generateFalVideo({ apiKey, model, prompt: prompt.trim(), timeoutMs: videoTimeoutMs, maxWaitMs: videoMaxWaitMs });
     return res.json({ videoUrl, remaining: row.remaining, plan: row.plan, provider, model });
   } catch (error) {
-    await db.rpc('refund_usage', { p_user_id: user.id });
+    await supabaseAdmin.rpc('refund_usage', { p_user_id: user.id });
     return res.status(502).json({ error: error?.name === 'AbortError' ? errorPrefix + '_TIMEOUT' : errorPrefix + '_FAILED', message: 'Video AI javobida xatolik. Limit qaytarildi.', details: process.env.NODE_ENV === 'production' ? undefined : error.message });
   }
 }
@@ -393,7 +393,7 @@ app.post('/api/chat', async (req, res) => {
   const row = Array.isArray(reservation.data) ? reservation.data[0] : reservation.data;
   if (!row?.allowed) return res.status(429).json({ error: 'MONTHLY_LIMIT_REACHED', message: 'Oylik limit tugagan.', remaining: 0 });
   if (!aiApiKey || !aiProviderSupported) {
-    await db.rpc('refund_usage', { p_user_id: user.id });
+    await supabaseAdmin.rpc('refund_usage', { p_user_id: user.id });
     return res.status(503).json({ error: 'AI_PROVIDER_NOT_CONFIGURED', message: 'AI provayder sozlanmagan yoki qo‘llab-quvvatlanmaydi. Limit qaytarildi.', remaining: row.remaining + 1 });
   }
   const controller = new AbortController();
@@ -420,7 +420,7 @@ app.post('/api/chat', async (req, res) => {
     if (!reply) throw new Error('AI provider returned an empty response');
     return res.json({ reply, remaining: row.remaining, plan: row.plan, provider: aiProvider, model: aiModel });
   } catch (error) {
-    await db.rpc('refund_usage', { p_user_id: user.id });
+    await supabaseAdmin.rpc('refund_usage', { p_user_id: user.id });
     const messageText = error?.name === 'AbortError'
       ? 'AI provayder javobi juda sekin keldi. Limit qaytarildi.'
       : 'AI provayderdan javob olishda xatolik. Limit qaytarildi.';
