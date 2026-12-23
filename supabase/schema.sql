@@ -51,7 +51,7 @@ create or replace function public.refund_usage(p_user_id uuid)
 returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
-  if auth.uid() is null or auth.uid() <> p_user_id then
+  if auth.role() <> 'service_role' then
     raise exception 'not_allowed';
   end if;
   update public.profiles
@@ -63,7 +63,8 @@ begin
 end;
 $$;
 
-grant execute on function public.refund_usage(uuid) to authenticated;
+revoke all on function public.refund_usage(uuid) from public, anon, authenticated;
+grant execute on function public.refund_usage(uuid) to service_role;
 
 create table if not exists public.payment_orders (
   id text primary key,
