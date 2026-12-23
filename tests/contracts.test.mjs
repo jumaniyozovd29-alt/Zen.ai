@@ -61,3 +61,12 @@ test('Payme SQL function uses matching PostgreSQL dollar delimiters', () => {
   assert.ok(schema.includes('\nend;\n$$;'));
   assert.ok(!schema.includes('\nas $\ndeclare'));
 });
+
+
+test('limit refund is service-role only; clients cannot refund their own usage', () => {
+  assert.match(schema, /auth\.role\(\) <> 'service_role'/);
+  assert.match(schema, /revoke all on function public\.refund_usage\(uuid\) from public, anon, authenticated/);
+  assert.match(schema, /grant execute on function public\.refund_usage\(uuid\) to service_role/);
+  assert.match(server, /supabaseAdmin\.rpc\('refund_usage'/);
+  assert.doesNotMatch(server, /db\.rpc\('refund_usage'/);
+});
