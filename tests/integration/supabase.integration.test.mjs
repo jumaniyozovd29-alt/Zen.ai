@@ -42,6 +42,18 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
   assert.equal(reservation.allowed, true);
   assert.equal(reservation.remaining, 249);
 
+  const clientRefundAttempt = await userClient.rpc('refund_usage', { p_user_id: userId });
+  assert.ok(clientRefundAttempt.error, 'foydalanuvchi o‘z limitini o‘zi qaytara olmasligi kerak');
+  const afterBlockedRefund = await admin.from('profiles').select('usage_count').eq('id', userId).single();
+  assert.ifError(afterBlockedRefund.error);
+  assert.equal(afterBlockedRefund.data.usage_count, 1);
+
+  const serviceRefund = await admin.rpc('refund_usage', { p_user_id: userId });
+  assert.ifError(serviceRefund.error);
+  const afterServiceRefund = await admin.from('profiles').select('usage_count').eq('id', userId).single();
+  assert.ifError(afterServiceRefund.error);
+  assert.equal(afterServiceRefund.data.usage_count, 0);
+
   const wrongOwner = await userClient.rpc('reserve_usage', { p_user_id: randomUUID() });
   assert.ok(wrongOwner.error, 'boshqa foydalanuvchi nomidan limit band qilish rad etilishi kerak');
 
