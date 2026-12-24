@@ -70,3 +70,14 @@ test('limit refund is service-role only; clients cannot refund their own usage',
   assert.match(server, /supabaseAdmin\.rpc\('refund_usage'/);
   assert.doesNotMatch(server, /db\.rpc\('refund_usage'/);
 });
+
+
+test('Payme PerformTransaction accepts protocol request containing only transaction id', () => {
+  const start = server.indexOf("if (method === 'PerformTransaction')");
+  const end = server.indexOf("if (method === 'CancelTransaction')", start);
+  assert.ok(start >= 0 && end > start, 'PerformTransaction handler topilmadi');
+  const handler = server.slice(start, end);
+  assert.match(handler, /p_amount_uzs:\\s*verifiedAmountUzs/);
+  assert.match(handler, /const verifiedAmountUzs = order\\.amount_uzs/);
+  assert.doesNotMatch(handler, /params\\.amount/);
+});
