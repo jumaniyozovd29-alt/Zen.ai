@@ -218,11 +218,13 @@ app.post('/api/payments/payme', async (req, res) => {
       const providerPaymentId = String(params.id || '');
       const { data: order, error } = await supabaseAdmin.from('payment_orders').select('id, user_id, amount_uzs, status, provider_payment_id').eq('provider_payment_id', providerPaymentId).maybeSingle();
       if (error || !order) return res.json(paymeError(id, -31003, 'Transaction not found'));
-      const amountUzs = paymeAmountToUzs(params.amount);
-      if (!Number.isFinite(amountUzs) || amountUzs !== order.amount_uzs) return res.json(paymeError(id, -31001, 'Amount does not match order'));
+      // Payme Merchant API PerformTransaction sends only params.id.
+      // Amount was validated in CheckPerformTransaction/CreateTransaction;
+      // use the persisted order amount for the atomic activation RPC.
+      const verifiedAmountUzs = order.amount_uzs;
       const { data: performTime, error: activationError } = await supabaseAdmin.rpc('activate_premium_from_payme', {
         p_provider_payment_id: providerPaymentId,
-        p_amount_uzs: amountUzs
+        p_amount_uzs: verifiedAmountUzs
       });
       if (activationError || !Number.isFinite(Number(performTime))) return res.json(paymeError(id, -31008, 'Could not atomically activate Premium'));
       return res.json({ jsonrpc: '2.0', id, result: { transaction: order.id, perform_time: Number(performTime), state: 2 } });
