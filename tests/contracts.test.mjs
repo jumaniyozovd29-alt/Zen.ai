@@ -77,7 +77,7 @@ test('Payme PerformTransaction accepts protocol request containing only transact
   const end = server.indexOf("if (method === 'CancelTransaction')", start);
   assert.ok(start >= 0 && end > start, 'PerformTransaction handler topilmadi');
   const handler = server.slice(start, end);
-  assert.match(handler, /p_amount_uzs:\\s*verifiedAmountUzs/);
-  assert.match(handler, /const verifiedAmountUzs = order\\.amount_uzs/);
-  assert.doesNotMatch(handler, /params\\.amount/);
+  assert.match(handler, /p_amount_uzs:\s*verifiedAmountUzs/);
+  assert.match(handler, /const verifiedAmountUzs = order\.amount_uzs/);
+  assert.doesNotMatch(handler, /params\.amount/);
 });
