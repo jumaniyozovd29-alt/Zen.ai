@@ -24,7 +24,7 @@ test('oylik limit faqat autentifikatsiyalangan egasi uchun band qilinadi', () =>
 
 test('Payme Premium aktivlashtirish atomik RPC orqali bajariladi', () => {
   assert.match(server, /rpc\('activate_premium_from_payme'/);
-  assert.match(schema, /create or replace function public\.activate_premium_from_payme/);
+  assert.match(schema, /create (?:or replace )?function public\.activate_premium_from_payme/);
   assert.match(schema, /v_order\.status <> 'pending'/);
   assert.match(schema, /set status = 'paid', paid_at = now\(\)/);
   assert.match(schema, /grant execute on function public\.activate_premium_from_payme\(text, integer\) to service_role/);
