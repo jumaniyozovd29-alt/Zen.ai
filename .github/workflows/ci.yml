@@ -23,16 +23,37 @@ jobs:
         run: npm install
       - name: Run unit and contract tests
         run: npm test
+      - name: Check server JavaScript syntax
+        run: node --check server.js
       - name: Start API and run smoke tests
         run: |
-          NODE_ENV=test PORT=3000 npm start > /tmp/zenai-server.log 2>&1 &
+          set -Eeuo pipefail
+          NODE_ENV=test PORT=3000 node server.js > /tmp/zenai-server.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          cleanup() {
+            kill "$SERVER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          READY=0
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3000/health > /dev/null; then
+              READY=1
               break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "ZENAI API process exited before becoming healthy."
+              cat /tmp/zenai-server.log
+              exit 1
             fi
             sleep 1
           done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "ZENAI API did not become healthy within 30 seconds."
+            cat /tmp/zenai-server.log
+            exit 1
+          fi
+
           curl --fail http://127.0.0.1:3000/health
           npm run smoke
