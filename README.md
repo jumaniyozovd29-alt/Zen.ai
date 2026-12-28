@@ -23,7 +23,7 @@ O‘zbek tilidagi AI platforma: AI Chat, Image AI, Video AI va 3D Video AI.
 5. npm start
 6. GET /health orqali tekshiring.
 
-Frontend uchun `config.example.js` nusxasidan `config.js` yarating va `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `API_BASE` qiymatlarini kiriting. `auth.html` va `app.html` shu umumiy konfiguratsiyadan foydalanadi. Backend bir domen ichida serve qilinsa, `API_BASE` ni shu domen manziliga moslang.
+Frontend uchun `config.example.js` nusxasidan `config.js` yarating va `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `API_BASE` qiymatlarini kiriting. `auth.html` va `app.html` shu umumiy konfiguratsiyadan foydalanadi. Backend bir domen ichida serve qilinsa, `API_BASE` ni shu domen manziliga moslang.
 
 API kalitlarini GitHub’ga yozmang. Ularni faqat hosting/server environment variables ichida saqlang.
 
@@ -43,7 +43,7 @@ Bu repo prototip va backend skeletini saqlaydi. Supabase, AI provider va hosting
 
 ## Frontend konfiguratsiyasi
 
-config.example.js faylidan nusxa olib config.js yarating va Supabase URL, anon key hamda backend API manzilini kiriting. service_role kalitini browser fayliga hech qachon qo‘ymang. Hozirgi auth.html va app.html ichidagi konfiguratsiya o‘zgaruvchilarini shu qiymatlar bilan moslang.
+config.example.js faylidan nusxa olib config.js yarating va Supabase URL, publishable key hamda backend API manzilini kiriting. service_role kalitini browser fayliga hech qachon qo‘ymang. Hozirgi auth.html va app.html ichidagi konfiguratsiya o‘zgaruvchilarini shu qiymatlar bilan moslang.
 
 
 ## Production deploy (Railway yoki Docker)
@@ -55,8 +55,8 @@ Repozitoriyada Dockerfile, .dockerignore va railway.toml mavjud. Railway’da Gi
 - ALLOWED_ORIGIN=https://zenai.uz
 - RATE_LIMIT_PER_MINUTE=30
 - SUPABASE_URL
-- SUPABASE_ANON_KEY
-- SUPABASE_SERVICE_ROLE_KEY
+- SUPABASE_PUBLISHABLE_KEY
+- SUPABASE_SECRET_KEY
 - AI_PROVIDER
 - AI_BASE_URL
 - AI_MODEL
@@ -149,3 +149,8 @@ Payme hosted checkout va imzolash tartibi rasmiy API hujjatlariga asoslanadi.
 - `PerformTransaction` va `CancelTransaction` buyurtmani ichki `order_id` bilan emas, `provider_payment_id` bilan topadi.
 - `provider_payment_id` bazada unique bo‘lishi kerak; bu takroriy yoki noto‘g‘ri callback’larning oldini oladi.
 - Supabase schema’dagi payment_orders service-role policy jadval yaratilgandan keyin e’lon qilinadigan qilindi. Shu sababli schema yangi project’da ketma-ket ishlashi mumkin.
+
+
+### Supabase API key migration
+
+Backend `SUPABASE_PUBLISHABLE_KEY` va `SUPABASE_SECRET_KEY` nomlarini afzal ko‘radi. Eski `SUPABASE_ANON_KEY` va `SUPABASE_SERVICE_ROLE_KEY` nomlari vaqtinchalik moslik uchun qo‘llab-quvvatlanadi. Brauzerda faqat publishable key ishlatiladi; secret key hech qachon frontendga, `config.js` ga yoki GitHub'ga qo‘yilmaydi. Supabase 2026-yil 16-dekabrda yangilangan hujjatlarida eski kalitlarni 2027-yil boshida eskirtirishini bildirgan.
