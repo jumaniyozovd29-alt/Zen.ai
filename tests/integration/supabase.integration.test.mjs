@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 const url = process.env.SUPABASE_URL;
-const anonKey = process.env.SUPABASE_ANON_KEY;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const anonKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
+const serviceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 const configured = Boolean(url && anonKey && serviceKey);
 
 test('Supabase integration: authenticated FREE limit and atomic Payme Premium activation', {
-  skip: !configured ? 'SUPABASE_URL, SUPABASE_ANON_KEY va SUPABASE_SERVICE_ROLE_KEY kerak' : false
+  skip: !configured ? 'SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (yoki eski SUPABASE_ANON_KEY), SUPABASE_SECRET_KEY (yoki eski SUPABASE_SERVICE_ROLE_KEY) kerak' : false
 }, async t => {
   const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const email = `zenai-test-${randomUUID()}@example.invalid`;
