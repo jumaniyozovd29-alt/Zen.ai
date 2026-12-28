@@ -81,3 +81,9 @@ test('Payme PerformTransaction accepts protocol request containing only transact
   assert.match(handler, /const verifiedAmountUzs = order\.amount_uzs/);
   assert.doesNotMatch(handler, /params\.amount/);
 });
+
+
+test('Supabase yangi publishable/secret kalit nomlarini qo‘llaydi va eski nomlar bilan moslikni saqlaydi', () => {
+  assert.match(server, /SUPABASE_PUBLISHABLE_KEY \|\| process\.env\.SUPABASE_ANON_KEY/);
+  assert.match(server, /SUPABASE_SECRET_KEY \|\| process\.env\.SUPABASE_SERVICE_ROLE_KEY/);
+});
