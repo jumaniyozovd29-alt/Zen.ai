@@ -23,12 +23,12 @@ a{color:#91aaff}
 <script src="config.js"></script><script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const CFG = window.ZENAI_CONFIG || {}; const SUPABASE_URL = window.ZENAI_SUPABASE_URL || CFG.SUPABASE_URL || '';
-const SUPABASE_ANON_KEY = window.ZENAI_SUPABASE_ANON_KEY || CFG.SUPABASE_ANON_KEY || '';
+const SUPABASE_ANON_KEY = window.ZENAI_SUPABASE_PUBLISHABLE_KEY || CFG.SUPABASE_PUBLISHABLE_KEY || window.ZENAI_SUPABASE_ANON_KEY || CFG.SUPABASE_ANON_KEY || '';
 const statusEl=document.querySelector('#status');
 const email=document.querySelector('#email');
 const password=document.querySelector('#password');
 const setStatus=(m)=>statusEl.textContent=m;
-if(!SUPABASE_URL||!SUPABASE_ANON_KEY){setStatus('Supabase URL va anon key hali konfiguratsiya qilinmagan.');}
+if(!SUPABASE_URL||!SUPABASE_ANON_KEY){setStatus('Supabase URL va publishable key hali konfiguratsiya qilinmagan.');}
 const supabase=createClient(SUPABASE_URL||'https://placeholder.invalid',SUPABASE_ANON_KEY||'placeholder');
 async function act(kind){
   if(!SUPABASE_URL||!SUPABASE_ANON_KEY) return;
