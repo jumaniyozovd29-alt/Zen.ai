@@ -17,7 +17,7 @@ Required backend variables:
 
 Optional module variables:
 - Image: `IMAGE_PROVIDER`, `IMAGE_BASE_URL`, `IMAGE_MODEL`, `IMAGE_SIZE`, `IMAGE_API_KEY`
-- Video: `VIDEO_PROVIDER=f al` (remove the space: use `fal`), `VIDEO_MODEL`, `VIDEO_API_KEY`
+- Video: `VIDEO_PROVIDER=fal`, `VIDEO_MODEL`, `VIDEO_API_KEY`
 - 3D video: `VIDEO3D_PROVIDER=fal`, `VIDEO3D_MODEL`, `VIDEO3D_API_KEY`
 - Payme: `PAYMENT_PROVIDER=payme`, `PAYME_MERCHANT_ID`, `PAYME_KEY`, `PAYMENT_CALLBACK_URL`
 
