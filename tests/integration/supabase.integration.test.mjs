@@ -91,10 +91,11 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
   assert.ifError(repeated.error);
   assert.equal(Number(repeated.data), Number(activated.data), 'takroriy callback avvalgi perform_time qiymatini qaytarishi kerak');
 
-  const premium = await admin.from('profiles').select('plan, monthly_limit').eq('id', userId).single();
+  const premium = await admin.from('profiles').select('plan, monthly_limit, premium_until').eq('id', userId).single();
   assert.ifError(premium.error);
   assert.equal(premium.data.plan, 'premium');
   assert.equal(premium.data.monthly_limit, 1500);
+  assert.ok(Date.parse(premium.data.premium_until) > Date.now(), 'Premium muddati kelajakda bo‘lishi kerak');
 
   const resetForPremiumCheck = await admin.from('profiles').update({ usage_count: 0 }).eq('id', userId);
   assert.ifError(resetForPremiumCheck.error);
@@ -103,6 +104,20 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
   const premiumRow = Array.isArray(premiumReservation.data) ? premiumReservation.data[0] : premiumReservation.data;
   assert.equal(premiumRow.allowed, true);
   assert.equal(premiumRow.remaining, 1499);
+
+  const expirePremium = await admin.from('profiles').update({ premium_until: new Date(Date.now() - 60_000).toISOString() }).eq('id', userId);
+  assert.ifError(expirePremium.error);
+  const downgradedReservation = await userClient.rpc('reserve_usage', { p_user_id: userId });
+  assert.ifError(downgradedReservation.error);
+  const downgradedRow = Array.isArray(downgradedReservation.data) ? downgradedReservation.data[0] : downgradedReservation.data;
+  assert.equal(downgradedRow.allowed, true);
+  assert.equal(downgradedRow.plan, 'free');
+  assert.equal(downgradedRow.remaining, 247);
+  const downgradedProfile = await admin.from('profiles').select('plan, monthly_limit, premium_until').eq('id', userId).single();
+  assert.ifError(downgradedProfile.error);
+  assert.equal(downgradedProfile.data.plan, 'free');
+  assert.equal(downgradedProfile.data.monthly_limit, 250);
+  assert.equal(downgradedProfile.data.premium_until, null);
 
   const paidOrder = await admin.from('payment_orders').select('status, paid_at, perform_time').eq('id', orderId).single();
   assert.ifError(paidOrder.error);
