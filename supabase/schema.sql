@@ -7,6 +7,7 @@ create table if not exists public.profiles (
   monthly_limit integer not null default 250 check (monthly_limit in (250,1500)),
   usage_count integer not null default 0 check (usage_count >= 0),
   usage_month date not null default date_trunc('month', now())::date,
+  premium_until timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -37,6 +38,9 @@ begin
     raise exception 'not_allowed';
   end if;
   insert into public.profiles (id) values (p_user_id) on conflict (id) do nothing;
+  update public.profiles
+  set plan = 'free', monthly_limit = 250, premium_until = null
+  where id = p_user_id and plan = 'premium' and premium_until is not null and premium_until <= now();
   update public.profiles set usage_count = case when usage_month <> v_month then 0 else usage_count end, usage_month = v_month where id = p_user_id;
   select monthly_limit, usage_count, profiles.plan into v_limit, v_usage, v_plan from public.profiles where id = p_user_id for update;
   if v_usage >= v_limit then return query select false, 0, v_plan; end if;
@@ -127,7 +131,8 @@ begin
   end if;
 
   update public.profiles
-  set plan = 'premium', monthly_limit = 1500
+  set plan = 'premium', monthly_limit = 1500,
+      premium_until = greatest(coalesce(premium_until, now()), now()) + interval '1 month'
   where id = v_order.user_id;
 
   if not found then
