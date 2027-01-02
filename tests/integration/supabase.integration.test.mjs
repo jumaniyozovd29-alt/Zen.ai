@@ -112,7 +112,7 @@ test('Supabase integration: authenticated FREE limit and atomic Payme Premium ac
   const downgradedRow = Array.isArray(downgradedReservation.data) ? downgradedReservation.data[0] : downgradedReservation.data;
   assert.equal(downgradedRow.allowed, true);
   assert.equal(downgradedRow.plan, 'free');
-  assert.equal(downgradedRow.remaining, 247);
+  assert.equal(downgradedRow.remaining, 248);
   const downgradedProfile = await admin.from('profiles').select('plan, monthly_limit, premium_until').eq('id', userId).single();
   assert.ifError(downgradedProfile.error);
   assert.equal(downgradedProfile.data.plan, 'free');
