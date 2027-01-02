@@ -87,3 +87,11 @@ test('Supabase yangi publishable/secret kalit nomlarini qo‘llaydi va eski noml
   assert.match(server, /SUPABASE_PUBLISHABLE_KEY \|\| process\.env\.SUPABASE_ANON_KEY/);
   assert.match(server, /SUPABASE_SECRET_KEY \|\| process\.env\.SUPABASE_SERVICE_ROLE_KEY/);
 });
+
+
+test('Premium muddati bir oyga uzaytiriladi va tugaganda FREE tarifga qaytadi', () => {
+  assert.match(schema, /premium_until timestamptz/);
+  assert.match(schema, /premium_until = greatest\(coalesce\(premium_until, now\(\)\), now\(\)\) \+ interval '1 month'/);
+  assert.match(schema, /premium_until <= now\(\)/);
+  assert.match(schema, /set plan = 'free', monthly_limit = 250, premium_until = null/);
+});
