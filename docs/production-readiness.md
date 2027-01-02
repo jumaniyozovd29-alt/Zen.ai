@@ -65,5 +65,6 @@ Do not announce production readiness until all of these have passed against the 
 ## 5. Current project decisions
 
 - FREE: 250 units per month.
-- PREMIUM: 29,000 UZS per month, 1,500 units per month.
+- PREMIUM: 29,000 UZS per month, 1,500 units per month. The SQL schema and migration `supabase/migrations/20270102_premium_expiry.sql` grant one month from successful payment; expired Premium is downgraded to FREE on the next usage reservation. Automatic recurring billing is not implemented, so renewal requires a new checkout.
+- For an existing Supabase project, apply the Premium expiry migration after the original schema. For a fresh project, `supabase/schema.sql` already contains the expiry logic.
 - Keep production launch blocked until the staging gates above are evidenced by real test results.
